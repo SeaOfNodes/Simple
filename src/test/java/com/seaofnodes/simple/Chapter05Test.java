@@ -10,7 +10,7 @@ public class Chapter05Test {
 
     @Test
     public void testIfStmt() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a = 1;
 if (arg == 1)
@@ -20,13 +20,13 @@ else {
 }
 return a;
 """);
-        StopNode ret = parser.parse().iterate();
-        assertEquals("return Phi(Region,(arg+2),(arg-3));", ret.toString());
+        code.parse().iter();
+        assertEquals("return Phi(Region,(arg+2),(arg-3));", code.print());
     }
 
     @Test
     public void testTest() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int c = 3;
 int b = 2;
@@ -34,27 +34,28 @@ if (arg == 1) {
     b = 3;
     c = 4;
 }
-return c;""", TypeInteger.BOT);
-        StopNode ret = parser.parse().iterate();
-        assertEquals("return Phi(Region,4,3);", ret.toString());
+return c;
+""");
+        code.parse().iter();
+        assertEquals("return Phi(Region,4,3);", code.print());
     }
 
     @Test
     public void testReturn2() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 if( arg==1 )
     return 3;
 else
     return 4;
-""", TypeInteger.BOT);
-        StopNode stop = parser.parse();
-        assertEquals("Stop[ return 3; return 4; ]", stop.toString());
+""");
+        code.parse();
+        assertEquals("return Phi(Region,3,4);", code.print());
     }
 
     @Test
     public void testIfMergeB() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=arg+1;
 int b=0;
@@ -63,13 +64,13 @@ if( arg==1 )
 else
     b=a+1;
 return a+b;""");
-        StopNode ret = parser.parse().iterate();
-        assertEquals("return ((arg*2)+Phi(Region,2,3));", ret.toString());
+        code.parse().iter();
+        assertEquals("return ((arg*2)+Phi(Region,2,3));", code.print());
     }
 
     @Test
     public void testIfMerge2() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=arg+1;
 int b=arg+2;
@@ -78,13 +79,13 @@ if( arg==1 )
 else
     a=b+1;
 return a+b;""");
-        StopNode ret = parser.parse().iterate();
-        assertEquals("return ((Phi(Region,(arg*2),arg)+arg)+Phi(Region,4,5));", ret.toString());
+        code.parse().iter();
+        assertEquals("return ((Phi(Region,(arg*2),arg)+arg)+Phi(Region,4,5));", code.print());
     }
 
     @Test
     public void testMerge3() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=1;
 if( arg==1 )
@@ -97,14 +98,14 @@ else if( arg==3 )
 else
     a=5;
 return a;
-""", TypeInteger.BOT);
-        StopNode stop = parser.parse().iterate();
-        assertEquals("return Phi(Region,Phi(Region,2,3),Phi(Region,4,5));", stop.toString());
+""");
+        code.parse().iter();
+        assertEquals("return Phi(Region,Phi(Region,2,3),Phi(Region,4,5));", code.print());
     }
 
     @Test
     public void testMerge4() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=0;
 int b=0;
@@ -113,28 +114,29 @@ if( arg )
 if( arg==0 )
     b=2;
 return arg+a+b;
-""", TypeInteger.BOT);
-        StopNode stop = parser.parse();
-        assertEquals("return ((arg+Phi(Region,1,0))+Phi(Region,2,0));", stop.toString());
+""");
+        code.parse().iter();
+        assertEquals("return ((arg+Phi(Region,1,0))+Phi(Region,2,0));", code.print());
     }
 
     @Test
     public void testMerge5() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=arg==2;
 if( arg==1 )
 {
     a=arg==3;
 }
-return a;""");
-        StopNode ret = parser.parse().iterate();
-        assertEquals("return (arg==Phi(Region,3,2));", ret.toString());
+return a;
+""");
+        code.parse().iter();
+        assertEquals("return (arg==Phi(Region,3,2));", code.print());
     }
 
     @Test
     public void testMergeSameCon() {
-        Parser parser = new Parser(
+        CodeGen code = new CodeGen(
 """
 int a=arg;
 if( arg==1 )
@@ -143,23 +145,23 @@ else
     a=3;
 return a;
 """);
-        StopNode ret = parser.parse();
-        assertEquals("return 3;", ret.toString());
+        code.parse().iter();
+        assertEquals("return 3;", code.print());
     }
 
     @Test
     public void testTrue() {
       StopNode stop = new Parser("return true;").parse();
-      assertEquals("return 1;",stop.toString());
+      assertEquals("return 1;",stop.ret().print());
     }
 
     @Test
     public void testHalfDef() {
         try {
-            new Parser("if( arg==1 ) int b=2; return b;").parse();
+            new CodeGen("if( arg==1 ) int b=2; return b;").parse();
             fail();
         } catch( RuntimeException e ) {
-            assertEquals("Cannot define a new name on one arm of an if",e.getMessage());
+            assertEquals("Cannot define a 'b' on one arm of an if",e.getMessage());
         }
     }
 
@@ -176,10 +178,10 @@ return a;
     @Test
     public void testRegress1() {
         try {
-            new Parser("if(arg==2) int a=1; else int b=2; return a;").parse();
+            new CodeGen("if(arg==2) int a=1; else int b=2; return a;").parse();
             fail();
         } catch( RuntimeException e ) {
-            assertEquals("Cannot define a new name on one arm of an if",e.getMessage());
+            assertEquals("Cannot define a 'a' on one arm of an if",e.getMessage());
         }
     }
 
@@ -217,7 +219,7 @@ return a;
     @Test
     public void testKeyword3() {
         try {
-            new Parser("int a=1; ififif(arg)inta=2;return a;").parse();
+            new CodeGen("int a=1; ififif(arg);a=2;return a;").parse();
             fail();
         } catch( RuntimeException e ) {
             assertEquals("Undefined name 'ififif'",e.getMessage());
@@ -229,8 +231,8 @@ return a;
     @Test public void testDoublingBeforeAndAfterStrengthReduction() {
         for( boolean reduced : new boolean[]{false,true} )
             for( boolean reverse : new boolean[]{false,true} ) {
-                new Parser("");
-                Node ctrl = init(new CProjNode(Parser.START,0,"Ctrl"));
+                CodeGen code = new CodeGen("return 0;").parse();
+                Node ctrl = init(new CProjNode(code._start,0,"Ctrl"));
                 RegionNode region = init(new RegionNode(new Node[]{null,ctrl,ctrl}));
                 Node p = init(new ConstantNode(TypeInteger.BOT));
                 Node i = init(new MinusNode(p));
