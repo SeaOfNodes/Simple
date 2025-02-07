@@ -65,7 +65,7 @@ else
     b=a+1;
 return a+b;""");
         code.parse().iter();
-        assertEquals("return ((arg*2)+Phi(Region,2,3));", code.print());
+        assertEquals("return ((arg<<1)+Phi(Region,2,3));", code.print());
     }
 
     @Test
@@ -80,7 +80,7 @@ else
     a=b+1;
 return a+b;""");
         code.parse().iter();
-        assertEquals("return ((Phi(Region,(arg*2),arg)+arg)+Phi(Region,4,5));", code.print());
+        assertEquals("return ((Phi(Region,(arg<<1),arg)+arg)+Phi(Region,4,5));", code.print());
     }
 
     @Test
@@ -151,79 +151,51 @@ return a;
 
     @Test
     public void testTrue() {
-      StopNode stop = new Parser("return true;").parse();
-      assertEquals("return 1;",stop.ret().print());
+      CodeGen code = new CodeGen("return true;").parse();
+      assertEquals("return 1;",code.print());
     }
 
     @Test
     public void testHalfDef() {
-        try {
-            new CodeGen("if( arg==1 ) int b=2; return b;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Cannot define a 'b' on one arm of an if",e.getMessage());
-        }
+        try { new CodeGen("if( arg==1 ) int b=2; return b;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Cannot define a 'b' on one arm of an if",e.getMessage()); }
     }
 
     @Test
     public void testHalfDef2() {
-        try {
-            new Parser("if( arg==1 ) { int b=2; } else { int b=3; } return b;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Undefined name 'b'",e.getMessage());
-        }
+        try { new CodeGen("if( arg==1 ) { int b=2; } else { int b=3; } return b;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Undefined name 'b'",e.getMessage()); }
     }
 
     @Test
     public void testRegress1() {
-        try {
-            new CodeGen("if(arg==2) int a=1; else int b=2; return a;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Cannot define a 'a' on one arm of an if",e.getMessage());
-        }
+        try { new CodeGen("if(arg==2) int a=1; else int b=2; return a;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Cannot define a 'a' on one arm of an if",e.getMessage()); }
     }
 
 
     @Test
     public void testBadNum() {
-        try {
-            new Parser("return 1-;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Syntax error, expected an identifier or expression: ;",e.getMessage());
-        }
+        try { new CodeGen("return 1-;").parse();  fail(); }
+        catch( RuntimeException e ) { assertEquals("Syntax error, expected an identifier or expression: ;",e.getMessage()); }
     }
 
     @Test
     public void testKeyword1() {
-        try {
-            new Parser("int true=0; return true;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Expected an identifier, found 'true'",e.getMessage());
-        }
+        try { new CodeGen("int true=0; return true;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Expected an identifier, found 'true'",e.getMessage()); }
     }
 
     @Test
     public void testKeyword2() {
-        try {
-            new Parser("int else=arg; if(else) else=2; else else=1; return else;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Expected an identifier, found 'else'",e.getMessage());
-        }
+        try { new CodeGen("int else=arg; if(else) else=2; else else=1; return else;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Expected an identifier, found 'else'",e.getMessage()); }
     }
 
     @Test
     public void testKeyword3() {
-        try {
-            new CodeGen("int a=1; ififif(arg);a=2;return a;").parse();
-            fail();
-        } catch( RuntimeException e ) {
-            assertEquals("Undefined name 'ififif'",e.getMessage());
-        }
+        try { new CodeGen("int a=1; ififif(arg);a=2;return a;").parse(); fail(); }
+        catch( RuntimeException e ) { assertEquals("Undefined name 'ififif'",e.getMessage()); }
     }
 
     private static <N extends Node> N init(N n) { n._type=n.compute(); return n; }
@@ -231,12 +203,12 @@ return a;
     @Test public void testDoublingBeforeAndAfterStrengthReduction() {
         for( boolean reduced : new boolean[]{false,true} )
             for( boolean reverse : new boolean[]{false,true} ) {
-                CodeGen code = new CodeGen("return 0;").parse();
+                CodeGen code = new CodeGen("");
                 Node ctrl = init(new CProjNode(code._start,0,"Ctrl"));
-                RegionNode region = init(new RegionNode(new Node[]{null,ctrl,ctrl}));
+                RegionNode region = init(new RegionNode(null,null,ctrl,ctrl));
                 Node p = init(new ConstantNode(TypeInteger.BOT));
                 Node i = init(new MinusNode(p));
-                Node twice = reduced ? init(new MulNode(p,init(new ConstantNode(TypeInteger.constant(2))))) : init(new AddNode(p,p));
+                Node twice = reduced ? init(new ShlNode(null,p,init(new ConstantNode(TypeInteger.constant(1))))) : init(new AddNode(p,p));
                 Node sum = init(new AddNode(i,p));
                 PhiNode phi = init(new PhiNode("sum",TypeInteger.BOT,region,reverse ? sum : twice,reverse ? twice : sum));
                 phi.keep();

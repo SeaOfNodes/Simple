@@ -14,9 +14,11 @@ public class PhiNode extends Node {
     final Type _declaredType;
 
     public PhiNode(String label, Type declaredType, Node... inputs) { super(inputs); _label = label;  assert declaredType!=null; _declaredType = declaredType; }
+    public PhiNode(PhiNode phi, String label, Type declaredType) { super(phi); _label = label; _declaredType = declaredType; }
+    public PhiNode(PhiNode phi) { super(phi); _label = phi._label; _declaredType = phi._declaredType;  }
 
     public PhiNode(RegionNode r, Node sample) {
-        super(r);
+        super(new Node[]{r});
         _label = "";
         _declaredType = sample._type;
         while( nIns() < r.nIns() )
@@ -104,7 +106,7 @@ public class PhiNode extends Node {
         return null;
     }
 
-    // View x*2 and x<<1 as x+x only while matching mixed Phi arms. Do not
+    // View x<<1 as x+x only while matching mixed Phi arms. Do not
     // expand the graph into Adds that would immediately strength-reduce again.
     private Node factoringOp() {
         Node op = in(1);
@@ -115,8 +117,8 @@ public class PhiNode extends Node {
     }
 
     private boolean doubled(Node n) {
-        return (n instanceof MulNode || n instanceof ShlNode) &&
-            n.in(2).addDep(this)._type instanceof TypeInteger con && con.isConstant() && con.value()==(n instanceof MulNode ? 2 : 1);
+        return n instanceof ShlNode &&
+            n.in(2).addDep(this)._type instanceof TypeInteger con && con.isConstant() && con.value()==1;
     }
 
     private static Node factoringInput(Node op, Node n, int j) {
