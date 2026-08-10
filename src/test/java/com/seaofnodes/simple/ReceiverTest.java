@@ -30,11 +30,10 @@ public class ReceiverTest {
                 int count=2;
                 val step={ -> self.count++; total=count; return total; };
             };
-            u16[] !table=new u16[2];
+            val table=new u16[~2]{7,9};
             val lookup={u8 c -> c<2 ? table[c] : 0;};
             val main={ ->
                 total=1;
-                table=new u16[2]; table[0]=7; table[1]=9;
                 if( forward()!=1 ) return 4;
                 if( lookup(1)!=9 || lookup(2)!=0 ) return 5;
                 if( add_noInline(5)!=6 || nested()!=7 ) return 1;
