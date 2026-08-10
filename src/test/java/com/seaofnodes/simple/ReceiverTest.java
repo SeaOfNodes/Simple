@@ -71,21 +71,21 @@ public class ReceiverTest {
     @Test public void classReceiverHasNoNativeArgument() throws Exception {
         String source="""
             int base=10;
-            val calc={i64 a,i64 b,i64 c,i64 d,i64 e,i64 f,i64 g ->
+            val calc={int a,int b,int c,int d,int e,int f,int g ->
                 self.base+a+2*b+3*c+4*d+5*e+6*f+7*g;
             };
-            val callback_noInline={i64 n -> self.base+n;};
-            { {i64 -> i64} i64 -> i64 } invoke="C";
-            val viaC={i64 n -> invoke(callback_noInline,n);};
+            val callback_noInline={int n -> self.base+n;};
+            { {int -> i64} int -> i64 } invoke="C";
+            val viaC={int n -> invoke(callback_noInline,n);};
             """;
         Path build=Path.of("build/objs/receivers");
         Files.createDirectories(build);
         Path driver=build.resolve("native_receiver.c");
         Files.writeString(driver,"""
-            typedef long long (__attribute__((CALL_CONV)) *action_t)(long long);
-            __attribute__((CALL_CONV)) long long invoke(action_t action, long long n) { return action(n); }
-            __attribute__((CALL_CONV)) extern long long calc(long long,long long,long long,long long,long long,long long,long long);
-            __attribute__((CALL_CONV)) extern long long viaC(long long);
+            typedef long long (__attribute__((CALL_CONV)) *action_t)(int);
+            __attribute__((CALL_CONV)) long long invoke(action_t action, int n) { return action(n); }
+            __attribute__((CALL_CONV)) extern long long calc(int,int,int,int,int,int,int);
+            __attribute__((CALL_CONV)) extern long long viaC(int);
             int main(void) { return calc(1,2,3,4,5,6,7)!=150 || viaC(5)!=15; }
             """);
         TestC.run(source,"native_receiver",null,TestC.CALL_CONVENTION,
