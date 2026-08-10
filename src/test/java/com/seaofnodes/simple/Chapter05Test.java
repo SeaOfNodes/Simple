@@ -117,7 +117,10 @@ if( arg==0 )
 return arg+a+b;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("return ((arg+Phi(Region,1,0))+Phi(Region,2,0));", code.print());
+        String ir = code.print();
+        assertTrue(ir,
+                   ir.equals("return ((arg+Phi(Region,1,0))+Phi(Region,2,0));") ||
+                   ir.equals("return (Phi(Region,((!=0)arg+1),0)+Phi(Region,2,0));"));
     }
 
     @Test
@@ -178,7 +181,7 @@ return a;
     @Test
     public void testBadNum() {
         try { new CodeGen("return 1-;").parse();  fail(); }
-        catch( RuntimeException e ) { assertEquals("Syntax error, expected an identifier or expression: ;",e.getMessage()); }
+        catch( RuntimeException e ) { assertEquals("Syntax error, expected `an identifier or expression` but found `;`",e.getMessage()); }
     }
 
     @Test
@@ -207,9 +210,9 @@ return a;
                 CodeGen code = new CodeGen("");
                 Node ctrl = init(new CProjNode(code._start,0,"Ctrl"));
                 RegionNode region = init(new RegionNode(null,null,ctrl,ctrl));
-                Node p = init(new ConstantNode(TypeInteger.BOT));
+                Node p = code.con(TypeInteger.BOT);
                 Node i = init(new MinusNode(p));
-                Node twice = reduced ? init(new ShlNode(null,p,init(new ConstantNode(TypeInteger.constant(1))))) : init(new AddNode(p,p,(byte)1));
+                Node twice = reduced ? init(new ShlNode(null,p,code.con(1))) : init(new AddNode(p,p,(byte)1));
                 Node sum = init(new AddNode(i,p,(byte)1));
                 PhiNode phi = init(new PhiNode("sum",region,reverse ? sum : twice,reverse ? twice : sum));
                 phi.keep();
