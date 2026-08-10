@@ -202,19 +202,17 @@ return a;
         catch( RuntimeException e ) { assertEquals("Undefined name 'ififif'",e.getMessage()); }
     }
 
-    private static <N extends Node> N init(N n) { n._type=n.compute(); return n; }
-
     @Test public void testDoublingBeforeAndAfterStrengthReduction() {
-        for( boolean reduced : new boolean[]{false,true} )
+        for( boolean shift : new boolean[]{false,true} )
             for( boolean reverse : new boolean[]{false,true} ) {
                 CodeGen code = new CodeGen("");
-                Node ctrl = init(new CProjNode(code._start,0,"Ctrl"));
-                RegionNode region = init(new RegionNode(null,null,ctrl,ctrl));
-                Node p = code.con(TypeInteger.BOT);
-                Node i = init(new MinusNode(p));
-                Node twice = reduced ? init(new ShlNode(null,p,code.con(1))) : init(new AddNode(p,p,(byte)1));
-                Node sum = init(new AddNode(i,p,(byte)1));
-                PhiNode phi = init(new PhiNode("sum",region,reverse ? sum : twice,reverse ? twice : sum));
+                Node ctrl = new CProjNode(code._start,0,"Ctrl").init();
+                RegionNode region = new RegionNode(null,null,ctrl,ctrl).init();
+                Node p = code.con(TypeInteger.BOT), i = code.con(TypeInteger.I32);
+                Node twice = shift ? new ShlNode(null,p,code.con(1)).init()
+                                   : new AddNode(p,p,(byte)1).init();
+                Node sum = new AddNode(i,p,(byte)1).init();
+                PhiNode phi = new PhiNode("sum",region,reverse ? sum : twice,reverse ? twice : sum).init();
                 phi.keep();
                 Node factored = phi.idealize();
                 assertTrue(factored instanceof AddNode);
@@ -224,5 +222,18 @@ return a;
                 assertSame(reverse ? p : i,factored.in(1).in(2));
                 phi.unkeep();
             }
+    }
+
+    @Test public void testOtherShiftIsNotDoubling() {
+        CodeGen code = new CodeGen("");
+        Node ctrl = new CProjNode(code._start,0,"Ctrl").init();
+        RegionNode region = new RegionNode(null,null,ctrl,ctrl).init();
+        Node p = code.con(TypeInteger.BOT), i = code.con(TypeInteger.I32);
+        Node shift = new ShlNode(null,p,code.con(2)).init();
+        Node sum = new AddNode(i,p,(byte)1).init();
+        PhiNode phi = new PhiNode("sum",region,shift,sum).init();
+        phi.keep();
+        assertNull(phi.idealize());
+        phi.unkeep();
     }
 }

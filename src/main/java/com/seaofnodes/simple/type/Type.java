@@ -401,10 +401,6 @@ public class Type /*implements Cloneable*/ {
         return rez;
     }
 
-    // Read-only recursive visits do not *make* cyclic types and so the cleanup
-    // is much easier.
-    static boolean recurClose(boolean rez) { VISIT.clear(); return rez; }
-
     final Type tern() {
         if( _terned ) return this;
         if( !BITS.get(_uid) ) {
@@ -464,8 +460,9 @@ public class Type /*implements Cloneable*/ {
     }
 
     // Strict constant values, things on the lattice centerline.
-    // Excludes both high and low values
-    public final boolean isConstant() { return recurClose(recurOpen()._isConstant()); }
+    // Excludes both high and low values. Pointers check their own identity,
+    // not their referents, so aggregate checks do not follow type cycles.
+    public final boolean isConstant() { return _isConstant(); }
     boolean _isConstant() { return _type==TNIL; }
 
     // Are all reachable struct Fields are final?
@@ -473,7 +470,8 @@ public class Type /*implements Cloneable*/ {
     // Otherwise an alias could insert a readonly pointer into a writable slot.
     public boolean accessISA(Type dst) { return true; }
 
-    public final boolean isFinal() { return recurClose(recurOpen()._isFinal()); }
+    // Pointer finality comes from its access qualifier, not its referent.
+    public final boolean isFinal() { return _isFinal(); }
     boolean _isFinal() { assert is_nokids(); return true; }
 
     public final Type makeRO() {

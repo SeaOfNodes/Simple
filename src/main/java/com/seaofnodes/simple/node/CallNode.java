@@ -102,10 +102,13 @@ public class CallNode extends CFGNode {
         if( !external() ) return TypeMem.START;
         Type input = dep.addDepForwards(mem())._type;
         TypeMem escaped = input instanceof TypeMem m ? m : input.isHigh() ? TypeMem.TOP : TypeMem.BOT;
-        TypeMem outside = CodeGen.CODE._start.outside(dep);
-        // A class receiver belongs to the callee; the caller does not expose its class.
-        for( int i = tfp.nargs()>0 && tfp.arg(0)==TypePtr.PTR ? 3 : 2; i<nIns()-1; i++ )
-            escaped = escaped.escapesFrom(dep.addDepForwards(arg(i))._type,outside);
+        // The class-receiver slot is absent from the ABI. The callee supplies
+        // its own singleton, so passing a callback does not expose our class.
+        for( int i = tfp.nargs()>0 && tfp.arg(0)==TypePtr.PTR ? 3 : 2; i<nIns()-1; i++ ) {
+            Type arg = dep.addDepForwards(arg(i))._type;
+            TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(dep) : TypeMem.BOT;
+            escaped = escaped.escapesFrom(arg,outside);
+        }
         return TypeMem.make(1,Type.BOTTOM,false,false,false,escaped._escFs,escaped._escAs);
     }
 
@@ -182,7 +185,10 @@ public class CallNode extends CFGNode {
         CodeGen.CODE.add(fun).addDef(this);
         for( Node use : fun._outputs )
             if( use instanceof ParmNode parm ) {
-                // Match the callee's declared receiver view, including forward fields.
+                // A class function's receiver belongs to the callee, even
+                // when a different class or an instance forwards its callback.
+                // Match its declared view: before SCCP, forward fields can
+                // still differ from the completed class layout.
                 Node def = parm._idx==0 ? ConstantNode.seed(cend()._rpc).peephole()
                     : parm._idx==2 && fun.sig().arg(0)==TypePtr.PTR
                     ? ConstantNode.seed(parm._declaredType).peephole() : arg(parm._idx);
@@ -214,7 +220,9 @@ public class CallNode extends CFGNode {
         assert linked(fun);
         for( Node use : fun._outputs )
             if( use instanceof ParmNode )
-                use.delDef(path);
+                // Removing an argument unlocks the Parm even if its type stays
+                // unchanged. Revisit it without relying on unrelated fanout.
+                CodeGen.CODE.add(use).delDef(path);
         fun.delDef(path);
         CodeGen.CODE.add(fun);
         CallEndNode cend = cend();

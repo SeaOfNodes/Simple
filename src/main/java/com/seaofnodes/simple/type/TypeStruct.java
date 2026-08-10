@@ -399,9 +399,7 @@ public class TypeStruct extends Type {
 
     @Override boolean _isConstant() {
         assert !_open; // who is asking about constant open structs? if( _open ) return false; // Infinite BOT fields
-        assert !VISIT.containsKey(_uid); //expect constants to not include self-cycles.  if( VISIT.containsKey(_uid) ) return true; // Cycles assume constant
-        VISIT.put(_uid,this);
-        // Check all fields for being constant
+        // Check field values; pointers do not recurse into their referents.
         for( Field field : _fields )
             if( !field._isConstant() )
                 return false;
@@ -411,9 +409,7 @@ public class TypeStruct extends Type {
     // All fields are final
     @Override boolean _isFinal() {
         if( _open ) return false;     // May have more non-final fields
-        if( VISIT.containsKey(_uid) ) // Test: been here before?
-            return true;              // Cycles assume final
-        VISIT.put(_uid,this);         // Set: don't do this again
+        // Pointer fields check their access qualifier without following cycles.
         for( Field fld : _fields )
             if( !fld._isFinal() )
                 return false;

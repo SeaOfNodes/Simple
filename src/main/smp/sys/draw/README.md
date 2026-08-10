@@ -1,6 +1,6 @@
 # Drawing in Simple
 
-[Chapter 31](../../../../../README.md#graphics-and-sound) introduces the library.
+[Chapter 31](../../../../../../chapter31/README.md#graphics-and-sound) introduces the library.
 The implementation is in [Canvas.smp](Canvas.smp), [Button.smp](Button.smp),
 and the [draw module](../draw.smp).
 
@@ -93,7 +93,7 @@ and a Space shortcut in the same single-threaded loop.
 
 ## Graphical tic-tac-toe
 
-From `chapter31`:
+From `chapter32`:
 
 ```sh
 make run-graphical-tictactoe

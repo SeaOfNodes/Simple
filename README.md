@@ -85,7 +85,7 @@ The Simple language is styled after a subset of C or Java.
 * [Chapter 29](docs/chapter29/README.md): Tech Debt Cleanup, Partial Objects
 * [Chapter 30](docs/chapter30/README.md): Text Formatting and Diagnostics
 * [Chapter 31](docs/chapter31/README.md): Software Drawing, Games, and Libraries
-* Chapter 32: Compiler Internal Speedups (work in progress)
+* [Chapter 32](docs/chapter32/README.md): Compiler Internal Speedups (work in progress)
 
 Appendices: [Native libraries](docs/appendices/native-libraries.md),
 [optimizer and backend tuning](docs/appendices/optimizer-tuning.md).

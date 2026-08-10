@@ -68,6 +68,7 @@ public class RegionNode extends CFGNode {
                     for( Node use : _outputs ) {
                         if( use instanceof PhiNode phi ) {
                             PhiNode phi2 = phi.in(i) instanceof PhiNode phi2x && phi2x.region()==region ? phi2x : null;
+                            // New users can require a bulk-memory input to split.
                             for( int j=1; j<region.nIns(); j++ )
                                 phi.addDef(CodeGen.CODE.add(phi2==null ? phi.in(i) : phi2.in(j)));
                             CodeGen.CODE.add(phi);
@@ -109,7 +110,11 @@ public class RegionNode extends CFGNode {
             nouts = nOuts();
             for( int i=0; i<nOuts(); i++ )
                 if( out(i) instanceof PhiNode phi && phi.nIns()==nIns() ) {
-                    CodeGen.CODE.addAll(phi.in(path)._outputs);
+                    // Removing a constant argument cannot enable a use-count
+                    // rewrite in its other users. Shared constants can have
+                    // callers throughout the program; only this Phi changed.
+                    if( phi.in(path) instanceof ConstantNode ) CodeGen.CODE.add(phi);
+                    else CodeGen.CODE.addAll(phi.in(path)._outputs);
                     CodeGen.CODE.addAll(phi.delDef(path)._outputs);
                 }
         }

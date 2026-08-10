@@ -26,8 +26,12 @@ public class SummaryNode extends CFGNode implements MultiNode {
         // A library summary does not forget escapes already present in the caller.
         TypeMem mem = in(1)._type instanceof TypeMem m ? m : in(1)._type.isHigh() ? TypeMem.TOP : TypeMem.BOT;
         mem = (TypeMem)mem.meet(_state.mem());
-        TypeMem outside = CodeGen.CODE._start.outside(this);
-        for( int i = firstArgument(); i<nIns(); i++ ) mem = mem.escapesFrom(in(i)._type,outside);
+        for( int i = firstArgument(); i<nIns(); i++ ) {
+            Type arg = in(i)._type;
+            // Only opaque arguments can hide identities supplied by outside code.
+            TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(this) : TypeMem.BOT;
+            mem = mem.escapesFrom(arg,outside);
+        }
         return TypeTuple.make(_state.ctl(),mem,_state.ret());
     }
     @Override public Node idealize() { return null; }
@@ -35,8 +39,11 @@ public class SummaryNode extends CFGNode implements MultiNode {
         dep.addDepForwards(this);
         if( dep.addDepForwards(in(0))._type.isHigh() ) return TypeMem.START;
         TypeMem mem = (TypeMem)_state.mem();
-        TypeMem outside = CodeGen.CODE._start.outside(dep);
-        for( int i = firstArgument(); i<nIns(); i++ ) mem = mem.escapesFrom(dep.addDepForwards(in(i))._type,outside);
+        for( int i = firstArgument(); i<nIns(); i++ ) {
+            Type arg = dep.addDepForwards(in(i))._type;
+            TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(dep) : TypeMem.BOT;
+            mem = mem.escapesFrom(arg,outside);
+        }
         return TypeMem.make(1,Type.BOTTOM,false,false,false,mem._escFs,mem._escAs);
     }
     // A class receiver is supplied by the callee, not exposed by its caller.

@@ -1,6 +1,6 @@
 # Time and single-threaded animation
 
-[Chapter 31](../../../../../README.md#time-library) introduces the library.
+[Chapter 31](../../../../../../chapter31/README.md#time-library) introduces the library.
 The implementation is in [time.smp](../time.smp), [DateTime.smp](DateTime.smp),
 and [Timers.smp](Timers.smp).
 
@@ -122,8 +122,8 @@ The [digital and analog clock example](../../../../../docs/examples/Clock.smp) c
 the repository root, with graphics dependencies already cached:
 
 ```sh
-make -C chapter31 clock-example  # Build without opening a window.
-make -C chapter31 run-clock      # Build the backend and run.
+make -C chapter32 clock-example  # Build without opening a window.
+make -C chapter32 run-clock      # Build the backend and run.
 ```
 
 Click the button or press Space to switch between green seven-segment digits

@@ -36,7 +36,7 @@ static void *find_backend(void) {
     }
     const char *relative[]={"./" BACKEND_NAME,
         "./build/release/" BACKEND_ABI "/" BACKEND_NAME,
-        "./chapter31/build/release/" BACKEND_ABI "/" BACKEND_NAME};
+        "./chapter32/build/release/" BACKEND_ABI "/" BACKEND_NAME};
     for (unsigned i=0;i<sizeof(relative)/sizeof(*relative);++i) {
         void *handle=dlopen(relative[i],RTLD_NOW | RTLD_LOCAL);
         if (handle) return handle;

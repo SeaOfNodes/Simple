@@ -148,6 +148,9 @@ public class PhiNode extends Node {
             return null;
         if( !(r.in(3-nzIdx) instanceof CProjNode z && z._idx==1 && z.ctrl()==iff) )
             return null;
+        // A rewritten predicate can make this guard match without changing the Phi inputs.
+        addDep(iff);
+        addDep(iff.pred()); // subsume wakes the replaced predicate's dependents.
         // Predicate was guarded?
         Node n = cast.in(1), tested = null;
         while( true ) {
@@ -159,23 +162,23 @@ public class PhiNode extends Node {
         return tested!=null && (early==null || early.dominates(r,this)) ? n : null;
     }
 
-    // View x<<1 as x+x only while matching mixed Phi arms. Do not
-    // expand the graph into Adds that would immediately strength-reduce again.
+    // View x<<1 as x+x when factoring mixed Add/Shl arms.  Do not expand the
+    // graph: Add would immediately strength-reduce it again.  If all arms are
+    // shifts, keep the ordinary shift factoring (including arbitrary counts).
     private Node factoringOp() {
         Node op = in(1);
         if( doubled(op) )
             for( int i=2; i<nIns(); i++ )
-                if( in(i) instanceof AddNode add && add._mode==1 ) return in(i);
+                if( in(i) instanceof AddNode add && add._mode==1 ) return add;
         return op;
     }
 
     private boolean doubled(Node n) {
-        return n instanceof ShlNode &&
-            addDep(n.in(2))._type instanceof TypeInteger con && con.isConstant() && con.value()==1;
+        return n instanceof ShlNode && addDep(n.in(2))._type==TypeInteger.TRUE;
     }
 
     private static Node factoringInput(Node op, Node n, int j) {
-        return op instanceof AddNode && !(n instanceof AddNode) ? n.in(1) : n.in(j);
+        return n instanceof ShlNode && op instanceof AddNode ? n.in(1) : n.in(j);
     }
 
     // Same op on all Phi paths; all ops have only the Phi as a use.
@@ -197,9 +200,10 @@ public class PhiNode extends Node {
         Node busy = null;
         for( int i=1; i<nIns(); i++ ) {
             Node n = in(i);
+            boolean same = op.getClass()==n.getClass() && op.eq(n);
+            if( !same && op instanceof AddNode add && add._mode==1 ) same = doubled(n);
             if( addDep(region().in(i))._type==Type.XCONTROL ||
-                !((op.getClass()==n.getClass() && op.eq(n)) || (op instanceof AddNode add && add._mode==1 && doubled(n))) ||
-                n.nIns()!=op.nIns() || n.in(0)!=null ) return false;
+                !same || n.nIns()!=op.nIns() || n.in(0)!=null ) return false;
             if( n instanceof MemOpNode mem && !mem.canDrop((MemOpNode)op,this) ) return false;
             // Moving a Store must remove the old effect, not duplicate it.
             // Allow one shared arm: the other arms disappear into the single

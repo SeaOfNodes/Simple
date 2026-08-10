@@ -1,6 +1,6 @@
 # Optional background audio
 
-[Chapter 31](../../../../README.md#graphics-and-sound) introduces the library.
+[Chapter 31](../../../../../chapter31/README.md#graphics-and-sound) introduces the library.
 The Simple API is implemented in [audio.smp](audio.smp), with the native adapter
 in [simple_miniaudio.c](../../c/simple_miniaudio.c).
 
@@ -9,7 +9,7 @@ optional native C backend.  Playback runs on its own thread; the game keeps
 processing input and drawing.  No Python, CMake, codec packages, or sound files
 are needed.  Default builds/tests never download miniaudio or open a device.
 
-From `chapter31`:
+From `chapter32`:
 
 ```sh
 make libs       # Once while online
@@ -21,7 +21,7 @@ The last command builds both optional backends and runs a tictactoe game with
 sounds.  Accepted moves get a quiet 70ms sine boop.  A player win gets a 480ms
 rising C-E-G celebration; a CPU win reverses the notes
 
-For direct execution from `chapter31`, configure both backends and launch the
+For direct execution from `chapter32`, configure both backends and launch the
 game using your shell.
 
 PowerShell:

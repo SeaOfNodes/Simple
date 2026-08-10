@@ -7,6 +7,30 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class CallEndTest {
+    // Inlining unlinks the original call before cloning. Each edited Parm
+    // needs a visit even when removing the argument leaves its type unchanged.
+    @Test public void testUnlinkSchedulesParameters() {
+        CodeGen code = new CodeGen("val f = { int x -> x+1; }; return f(arg);").parse();
+        FunNode fun = null;
+        for( FunNode f : code._linker )
+            if( f!=null && "f".equals(f._name) ) fun=f;
+        assertNotNull(fun);
+        CallNode call = null;
+        for( Node in : fun._inputs )
+            if( in instanceof CallNode c ) call=c;
+        assertNotNull(call);
+        Node[] uses = fun._outputs.asAry();
+        code._iter._work.clear();
+        call.unlink(fun,fun._inputs.find(call));
+        int parms = 0;
+        for( Node use : uses )
+            if( use instanceof ParmNode && !use.isDead() ) {
+                assertTrue(code._iter._work.on(use));
+                parms++;
+            }
+        assertTrue(parms>0);
+    }
+
     // An unknown value can become a private object or callback. Both escape
     // sinks must reserve those possibilities before the value is known.
     @Test public void testUnknownEscapesRefineToPrivateValues() {
