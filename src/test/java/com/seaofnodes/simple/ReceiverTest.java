@@ -50,21 +50,22 @@ public class ReceiverTest {
         TestC.runSF(source,"class_instance_receivers","",-1);
     }
 
-    @Test public void sourceCallbackKeepsItsClass() throws Exception {
+    @Test public void importedCallbackKeepsItsClass() throws Exception {
         Path build=Path.of("build/objs/receivers");
         Files.createDirectories(build);
-        Path source=Files.createTempDirectory(build,"sources-");
-        Files.createDirectories(source.resolve("Root"));
-        Files.writeString(source.resolve("Root.smp"),"");
-        Files.writeString(source.resolve("Root/Owner.smp"),
-            "int value=7; val get_noInline={ -> self.value; };");
-        Files.writeString(source.resolve("Root/Forwarder.smp"),
-            "int value=99; val apply_noInline={ {int} action -> action()+self.value; };");
-        Files.writeString(source.resolve("Root/Main.smp"),
-            "return Forwarder.apply_noInline(Owner.get_noInline)==106 ? 0 : 1;");
-        CodeGen code=new CodeGen(source.toString(),source.toString(),"Root/Main",null,123,true,TypeInteger.BOT)
+        Path lib=Files.createTempDirectory(build,"classes-");
+        new CodeGen(null,lib.toString(),null,"Owner",
+            "int value=7; val get_noInline={ -> self.value; };",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        new CodeGen(null,lib.toString(),null,"Forwarder",
+            "int value=99; val apply_noInline={ {int} action -> action()+self.value; };",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        var paths=new Ary<>(new String[]{lib.toString()});
+        String source="return Forwarder.apply_noInline(Owner.get_noInline)==106 ? 0 : 1;";
+        CodeGen code=new CodeGen(null,null,paths,"ReceiverClient",source,123,true,TypeInteger.BOT)
             .driver(CodeGen.Phase.TypeCheck);
         assertEquals("0",Eval2.eval(code,0));
+        TestC.run(source,"imported_receivers",paths,TestC.CALL_CONVENTION,null,null,"",-1);
     }
 
     @Test public void classReceiverHasNoNativeArgument() throws Exception {
