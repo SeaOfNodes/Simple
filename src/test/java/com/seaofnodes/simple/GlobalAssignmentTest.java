@@ -1,7 +1,7 @@
 package com.seaofnodes.simple;
 
 import com.seaofnodes.simple.codegen.CodeGen;
-
+import com.seaofnodes.simple.parser.Parser;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
