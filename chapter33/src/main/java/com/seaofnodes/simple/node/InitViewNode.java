@@ -15,7 +15,7 @@ public class InitViewNode extends TypeNode {
         if( ptr.isHigh() || mem.isHigh() ) return Type.TOP;
         if( !(ptr instanceof TypeMemPtr p) ) return ptr;
         TypeStruct state = mem instanceof TypeMem m && m._one && m._t instanceof TypeStruct ts
-            ? ts : p._obj.makeInit();
+            ? ts : p._obj.makeInit(false);
         // An earlier alias can have fewer initialized slots. The declaration
         // supplies field types; this program point's memory supplies the proof.
         return p.makeFrom(((TypeMemPtr)_con)._obj).withPartial(true).initialized(state);

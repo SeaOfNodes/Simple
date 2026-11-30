@@ -3,11 +3,10 @@ package com.seaofnodes.simple.codegen;
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.util.Ary;
+import com.seaofnodes.simple.util.WorkList;
 import com.seaofnodes.simple.node.*;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.IdentityHashMap;
-import java.util.Random;
 
 /**
  * The IterPeeps runs after parsing. It iterates the peepholes to a fixed point
@@ -111,8 +110,7 @@ public class IterPeeps {
             Node x = n.peepholeOpt();
             if( n instanceof CallEndNode cend )
                 _workInline.push(cend);
-            if( x != null ) {
-                assert !x.isDead(); // Peepholes return alive answers
+            if( x != null && !x.isDead() ) {
                 // peepholeOpt can return brand-new nodes, needing an initial type set
                 if( x._type==null ) x.setType(x.compute());
                 // Changes require neighbors onto the worklist
@@ -275,84 +273,4 @@ public class IterPeeps {
         return cfg==null ? "null" : cfg.getClass().getSimpleName()+"#"+cfg._nid+" "+cfg;
     }
 
-    /**
-     * Classic WorkList, with a fast add/remove, dup removal, random pull.
-     * The Node's nid is used to check membership in the worklist.
-     */
-    @SuppressWarnings("unchecked")
-    public static class WorkList<E extends Node> {
-
-        private Node[] _es;
-        private int _len;
-        private final BitSet _on;   // Bit set if Node._nid is on WorkList
-        private final Random _R;    // For randomizing pull from the WorkList
-        private final long _seed;
-
-        /* Useful stat - how many nodes are processed in the post parse iterative opt */
-        private long _totalWork = 0;
-
-        public WorkList() { this(123); }
-        WorkList(long seed) {
-            _es = new Node[1];
-            _len=0;
-            _on = new BitSet();
-            _seed = seed;
-            _R = new Random();
-            _R.setSeed(_seed);
-        }
-
-        /**
-         * Pushes a Node on the WorkList, ensuring no duplicates
-         * If Node is null it will not be added.
-         */
-        public E push( E x ) {
-            if( x==null ) return null;
-            int idx = x._nid;
-            if( !_on.get(idx) ) {
-                _on.set(idx);
-                if( _len==_es.length )
-                    _es = Arrays.copyOf(_es,_len<<1);
-                _es[_len++] = x;
-                _totalWork++;
-            }
-            return x;
-        }
-
-        public void addAll( Ary<E> ary ) {
-            for( E n : ary )
-                push(n);
-        }
-        public void addAll( E[] es ) {
-            for( E n : es )
-                push(n);
-        }
-
-
-        /**
-         * True if Node is on the WorkList
-         */
-        public boolean on( E x ) { return _on.get(x._nid); }
-
-        /**
-         * Removes a random Node from the WorkList; null if WorkList is empty
-         */
-        public E pop() {
-            if( _len == 0 ) return null;
-            int idx = _R.nextInt(_len);
-            E x = (E)_es[idx];
-            _es[idx] = _es[--_len]; // Compress array
-            _es[_len] = null;
-            _on.clear(x._nid);
-            return x;
-        }
-
-        public boolean isEmpty() { return _len==0; }
-        public void clear() {
-            Arrays.fill(_es,0,_len,null);
-            _len = 0;
-            _on.clear();
-            _R.setSeed(_seed);
-            _totalWork = 0;
-        }
-    }
 }

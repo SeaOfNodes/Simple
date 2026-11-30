@@ -97,7 +97,7 @@ public class TypeMem extends Type {
     }
     // Existing escapes plus `t` escapes
     public TypeMem escapesFrom(Type t) {
-        return make(_alias,_t,_one,_clz,_final, escapeFIDX(_escFs,t), escapeAlias(_escAs,t));
+        return escapes(t);
     }
     // An opaque external object can expose the public interface and whatever
     // private values have already escaped. It cannot invent access to other
@@ -183,6 +183,17 @@ public class TypeMem extends Type {
 
     @Override Type _upgradeType(HashMap<String,Type> TYPES) {
         return make(_alias,_t._upgradeType(TYPES),_one,_clz,_final,_escFs,_escAs);
+    }
+    @Override public TypeMem upgradeType(HashMap<String,Type> TYPES) {
+        TypeMem mem = (TypeMem)super.upgradeType(TYPES);
+        Type t = mem._t;
+        // The recursive upgrade has finished; reset the escape set from FULL
+        // to what can be locally seen now
+        if( mem._one && mem._clz && mem._final && mem._alias!=1 && t.isConstant() && !opaque(t) )
+            return make(mem._alias,t,mem._one,mem._clz,mem._final,
+                        escapeFIDX (XInt.EMPTY,t),
+                        escapeAlias(XInt.EMPTY,t));
+        return mem;
     }
 
     @Override int hash() { return 9876543 + _alias + _t.hashCode() + (_one ? 8196 : 0) + (_clz ? 4098 : 0) + (_final ? 16392 : 0) + XInt.hash(_escFs) + XInt.hash(_escAs); }
@@ -270,7 +281,7 @@ public class TypeMem extends Type {
         case TypeFunPtr tfp -> XInt.meet(xs,tfp.fidxs());
         case TypeMem    mem -> XInt.meet(xs,mem._escFs);
         // An abstract pointer or scalar can refine to a concrete escaped
-        // object or function. Until then it must allow all of their bits.
+        // object or function. Until then, it must allow all of their bits.
         case TypePtr ptr -> ptr.isHigh() ? xs : XInt.FULL;
         case Type tt -> tt == BOTTOM || tt == TypeScalar.BOT ? XInt.FULL : xs;
         };

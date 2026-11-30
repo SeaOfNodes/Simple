@@ -66,8 +66,8 @@ public class EscapeNode extends TypeNode {
     public Type compute() {
         // A static constant array has no private heap writes to publish.
         // This depends on its type, regardless of which node produced it.
-        if( self()!=null && self()._type instanceof TypeMemPtr ptr &&
-            ptr.isConstant() && ptr._obj.isConAry() ) return pub()._type;
+        if( self()!=null && self()._type instanceof TypeMemPtr ptr && ptr.isConstant() && ptr._obj.isConAry() )
+            return pub()._type;
         if( priv()._type.isHigh() ) return TypeMem.TOP;
         if( pub ()._type.isHigh() ) return TypeMem.TOP;
         TypeMem mpriv = (TypeMem)priv()._type;
@@ -83,24 +83,31 @@ public class EscapeNode extends TypeNode {
         assert !(mpub._t instanceof TypeStruct); // Never expect this, but if it starts to happen, need to optimize
         Type tpub = mpub._t;
 
+        // A partially complete object
+        if( _borrow ) {
+            Type bound = fld._t;
+            if( bound instanceof TypeMemPtr ptr && TypeMemPtr.mayBePartial(tpriv) )
+                bound = ptr.withPartial(true).partialBound();
+            // t is meet of pub & priv.  Pub memory can be very weak (e.g. alias 1)
+            // and we're no worse than the declared field type
+            Type t = tpriv.meet(tpub).join(bound);
+            // Lending memory to a local read-only partial argument is an ordering
+            // edge, not publication to unknown callers. Keep the public escape sets.
+            return TypeMem.make(fld._alias,t,false,false,false,mpub._escFs,mpub._escAs);
+        }
+
         // t is meet of pub & priv.  Pub memory can be very weak (e.g. alias 1)
         // and we're no worse than the declared field type
-        Type bound = fld._t;
-        if( _borrow && bound instanceof TypeMemPtr ptr && TypeMemPtr.mayBePartial(tpriv) )
-            bound = ptr.withPartial(true).partialBound();
-        Type t = tpriv.meet(tpub).join(bound);
-        // Lending memory to a local read-only partial argument is an ordering
-        // edge, not publication to unknown callers. Keep the public escape sets.
-        if( _borrow )
-            return TypeMem.make(fld._alias,t,false,false,false,mpub._escFs,mpub._escAs);
-        int[] fidxes  = XInt.meet(mpriv._escFs, mpub._escFs);
-        int[] aliases = XInt.meet(mpriv._escAs, mpub._escAs);
-        // Keep escapes from the actual private value before narrowing it to
-        // the declaration. Selecting its Store from a MemMerge must preserve
-        // this result, including Scalar.BOT's unknown pointer escapes.
-        TypeMem defaults = CodeGen.CODE._phase.ordinal()<CodeGen.Phase.Opto.ordinal() ? TypeMem.BOT : mpub;
-        return TypeMem.make(fld._alias, t, false, false, fld._final, fidxes, aliases)
-            .escapesFrom(tpriv,defaults).escapesFrom(t,defaults);
+        Type t = tpriv.meet(tpub).join(fld._t);
+
+        // Opaque contents can expose identities already in public memory.
+        if( TypeMem.opaque(t) ) {
+            return TypeMem.make(fld._alias,t,false,false,fld._final,mpub._escFs,mpub._escAs);
+        }
+        // Escape pub memory, plus 't'
+        return TypeMem.make(fld._alias,t,false,false,fld._final,mpub._escFs,mpub._escAs)
+            .escapesFrom(t,mpub);
+
     }
 
     @Override public Node idealize() {

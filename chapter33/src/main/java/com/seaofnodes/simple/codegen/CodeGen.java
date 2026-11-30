@@ -29,7 +29,7 @@ public class CodeGen {
         IterPostOpto,           // Peepholes and inlining using SCCP results
         FinalizeIR,             // Field layout, offset cleanup, function/CU roots
         LoopTree,               // Containing loops for allocation analysis
-        Allocation,             // Symbolic allocation destinations; analysis only
+        Allocation2,            // Allocation-site points-to analysis
         TypeCheck,              // Last check for bad programs
         Serialize,              // Save ideal IR, including opaque class initialization
         Lower,                  // Expand checked class initialization to ordinary IR
@@ -200,7 +200,7 @@ public class CodeGen {
         // Field layouts; field symbols become constant offsets
         step(target, Phase.FinalizeIR,   this::finalizeIR,   dump);
         step(target, Phase.LoopTree,     this::loopTree,     dump);
-        step(target, Phase.Allocation,   this::allocation,   dump);
+        step(target, Phase.Allocation2, this::allocation2, dump);
         // Final error check - bad programs fail here
         step(target, Phase.TypeCheck,    this::typeCheck,    dump);
         // Save reloadable ideal IR for a later seperate compilation
@@ -432,9 +432,6 @@ public class CodeGen {
     public CodeGen opto() { return phase(Phase.Opto, _phase==Phase.Iter, () -> Opto.opto(this)); }
 
     public CodeGen iterPostOpto() { return phase(Phase.IterPostOpto, _phase==Phase.Opto, () -> {
-        // The call graph is settled. Peepholes can now ask which aliases a
-        // call preserves; later inlining only removes possible effects.
-        _effects=FunctionEffects.analyze(this);
         _iter.iterate(this);
     }); }
 
@@ -528,20 +525,18 @@ public class CodeGen {
 
     // ---------------------------
     // Last check for bad programs
-    public Allocation _allocation;
-    public IdentityHashMap<FunNode,FunctionEffects> _effects;
-    public CodeGen allocation() {
-        if( _phase==Phase.FinalizeIR ) loopTree();
-        return phase(Phase.Allocation, _phase==Phase.LoopTree, () -> {
-            _effects = FunctionEffects.analyze(this);
-            _allocation = new Allocation(this);
-            if( Boolean.getBoolean("simple.alloc.dump") ) System.out.print(_allocation);
-            if( Boolean.getBoolean("simple.alloc.check") ) _allocation.requireSupported();
-        });
-    }
+    public Allocation2 _allocation2;
     public CodeGen typeCheck() {
-        if( _phase==Phase.FinalizeIR || _phase==Phase.LoopTree ) allocation();
-        return phase(Phase.TypeCheck, _phase==Phase.Allocation, () -> TypeCheck.run(this));
+        if( _phase==Phase.FinalizeIR || _phase==Phase.LoopTree ) allocation2();
+        return phase(Phase.TypeCheck, _phase==Phase.Allocation2, () -> TypeCheck.run(this));
+    }
+    public CodeGen allocation2() {
+        if( _phase==Phase.FinalizeIR ) loopTree();
+        return phase(Phase.Allocation2, _phase==Phase.LoopTree, () -> {
+            _allocation2 = new Allocation2(this);
+            if( Boolean.getBoolean("simple.alloc2.dump") )
+                System.out.print(_allocation2);
+        });
     }
 
     // ---------------------------
@@ -551,11 +546,10 @@ public class CodeGen {
     }
 
     // ---------------------------
-    // Build containing loops without changing control flow before TypeCheck
-    // and serialization. Scheduling adds exits to zero-exit loops later.
+    // Normalize loops, including synthetic exits, before allocation analysis.
     public CodeGen loopTree() {
         return phase(Phase.LoopTree, _phase==Phase.FinalizeIR,
-                     () -> _start.buildLoopTree(_linker,_stop,false));
+                     () -> _start.buildLoopTree(_linker,_stop));
     }
 
     // ---------------------------
@@ -598,8 +592,8 @@ public class CodeGen {
     private void unlink(boolean removeImports) {
         phase(Phase.Unlink, (_phase==Phase.Lower || _phase==Phase.TypeCheck || _phase==Phase.Serialize), () -> {
             KeepAliveNode.erase(_start);
-            // Lower can change CFG membership. Rebuild for scheduling, now
-            // including synthetic exits for loops with no exits at all.
+            // Lower can change CFG membership. Rebuild for scheduling;
+            // already-normalized loops keep their existing synthetic exits.
             _start.rebuildLoopTree(_linker,_stop);
             _start.setDef(2,null); // Releases the compiler-only escape analysis.
             if( removeImports ) Unlink.run(this,true);

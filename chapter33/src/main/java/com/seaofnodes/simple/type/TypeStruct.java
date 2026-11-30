@@ -149,11 +149,10 @@ public class TypeStruct extends Type {
                     Field.make("[]"   ,con       ,bodyAlias,true));
     }
 
-    public TypeStruct makeInit() {
+    public TypeStruct makeInit(boolean opto) {
         Field[] fs = new Field[_fields.length];
         for( int i=0; i<_fields.length; i++ ) {
-            if( _fields[i]._extern ) { fs[i] = _fields[i]; continue; }
-            fs[i] = _fields[i].makeFrom(TypeScalar.BOT);
+            fs[i] = _fields[i]._extern ? _fields[i] : _fields[i].makeFrom(opto ? TypeScalar.TOP : TypeScalar.BOT);
         }
         return make(_name,_open,_fref,fs);
     }

@@ -21,15 +21,17 @@ public class Chapter18Test {
             "int x=0; while(arg) { if(arg==2) while(1) { x++; } x++; arg--; } return x;"
         };
         for( String src : sources ) {
-            CodeGen code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
+            CodeGen code = new CodeGen(src).driver(CodeGen.Phase.Allocation2);
+            int[] earlyNevers = {0};
             code._stop.walk(n -> {
-                assertFalse("Analysis must not insert synthetic exits",n instanceof NeverNode);
+                if( n instanceof NeverNode ) earlyNevers[0]++;
                 if( n instanceof LoopNode loop && !(loop instanceof StartNode) ) {
                     assertSame(loop,loop._ltree._head);
                     assertNotNull(loop._ltree._par);
                 }
                 return null;
             });
+            assertTrue("Normalize exits before allocation analysis",earlyNevers[0]>0);
             code.driver(CodeGen.Phase.Unlink);
             int[] nevers = {0};
             code._stop.walk(n -> {
@@ -54,6 +56,7 @@ public class Chapter18Test {
                 return null;
             });
             assertTrue("Exercise a synthetic exit",nevers[0]>0);
+            assertEquals("Rebuilding must not duplicate synthetic exits",earlyNevers[0],nevers[0]);
         }
     }
 

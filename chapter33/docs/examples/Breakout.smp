@@ -246,12 +246,12 @@ struct Game {
         int mouse = c.localX(gfx.mouseX());
 
         // Restart requested
-        restartHeld = debounce( restart, restartHeld, { -> _reset();  sys.audio.stop(); } );
+        restartHeld = _debounce( restart, restartHeld, { -> _reset();  sys.audio.stop(); } );
 
         // Playing or ready to play game?
         if( phase == READY || phase == PLAY ) {
             // Flip pause state
-            pauseHeld = debounce( pause, pauseHeld, { -> paused = !paused; } );
+            pauseHeld = _debounce( pause, pauseHeld, { -> paused = !paused; } );
 
             // If no key and mouse moved, set paddle to mouse
             if( mouse >= 0 && mouse != lastMouse && direction == 0 && !paused ) {
@@ -264,13 +264,13 @@ struct Game {
         }
 
         // Serve requested
-        serveHeld = debounce( serve, serveHeld, _serve );
+        serveHeld = _debounce( serve, serveHeld, _serve );
 
         // Return key direction, so the tick tracking can slide paddle smoothly
         return direction;
     };
 
-    val debounce = { bool b, bool bHeld, { int } action ->
+    val _debounce = { bool b, bool bHeld, { int } action ->
         if( b && !bHeld )      // Action requested and repeating
             action();          // Do action
         b;                     // Dont action again, until 'b' is released

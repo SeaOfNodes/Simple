@@ -119,7 +119,7 @@ final class Functions {
             Type t = P.types.parseType();    // Arg type
             if( t==null ) break;
             P._lexer.skipWhiteSpace();
-            Lexer qualifier=P.loc();
+            Lexer qualifier = P.loc();
             if( P.match("^") ) {
                 if( !(t instanceof TypeMemPtr ptr) || ptr._obj.isAry() )
                     throw Parser.error("'^' requires a struct parameter",qualifier);
@@ -128,7 +128,7 @@ final class Functions {
             }
             finals.set(ids.size(),P.declarations.bindingFinal(t));
             P._lexer.skipWhiteSpace();
-            Lexer nameLoc=P.loc();
+            Lexer nameLoc = P.loc();
             String id = P.requireId();
             // Older free functions may explicitly name a source argument
             // "self". It shadows the implicit class receiver, not its ABI slot.

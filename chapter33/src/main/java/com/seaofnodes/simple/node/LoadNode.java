@@ -260,30 +260,6 @@ public class LoadNode extends MemOpNode {
         boolean ready=false;
         if( mem instanceof MemMergeNode merge )
             ready=classInitialized(merge.alias(_alias),active);
-        else if( mem instanceof ProjNode proj && proj._idx==1 && proj.in(0) instanceof CLInitNode init ) {
-            addDep(init);
-            FunNode target=CodeGen.CODE.link(init.cu());
-            if( target!=null ) {
-                addDep(target);
-                SummaryNode summary=target.summary();
-                if( summary!=null && !XInt.bit(summary._effects._writes,_alias) )
-                    ready=classInitialized(init.mem(),active);
-            }
-        }
-        else if( mem instanceof ProjNode proj && proj._idx==1 && proj.in(0) instanceof CallEndNode end ) {
-            addDep(end);
-            if( end.in(0) instanceof CallNode call ) {
-                Type ftype=addDep(call.fptr())._type;
-                FunNode target=ftype instanceof TypeFunPtr fp && fp.isConstant() ? CodeGen.CODE.link(fp.fidx()) : null;
-                var effects=CodeGen.CODE._effects;
-                if( target!=null && effects!=null ) {
-                    addDep(target);
-                    var effect=effects.get(target);
-                    if( effect!=null && !XInt.bit(effect._writes,_alias) )
-                        ready=classInitialized(call.mem(),active);
-                }
-            }
-        }
         else if( mem instanceof StoreNode st ) {
             if( st._alias==_alias ) ready=addDep(st.val())._type==TypeInteger.TRUE;
             else if( st._alias>1 ) ready=classInitialized(st.mem(),active);

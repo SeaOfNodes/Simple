@@ -28,6 +28,11 @@ public class FunNode extends RegionNode {
     public CompUnit _compunit;  // Defined in source file
     public final boolean _extern; // External function; no code, name only
 
+    // Return state before Never adds structural exits. Export/diagnostics must
+    // not mistake a synthetic exit for an execution which returns normally.
+    public TypeTuple _semanticReturn;
+    public TypeTuple returnState() { return _semanticReturn==null ? (TypeTuple)ret()._type : _semanticReturn; }
+
     private FunNode( Lexer loc, Node[] nodes, TypeFunPtr sig, String name, CompUnit compunit, boolean ext ) {
         super(loc,nodes);
         _name   = name;
@@ -42,6 +47,7 @@ public class FunNode extends RegionNode {
         _name = fun._name;
         _compunit = fun._compunit;
         _extern = fun._extern;
+        _semanticReturn = fun._semanticReturn;
     }
     @Override public Tag serialTag() { return Tag.Fun; }
     @Override public void packed(BAOS baos, HashMap<String,Integer> strs, HashMap<Type,Integer> types, IdentityHashMap<Node,Integer> anodes ) {
@@ -104,8 +110,15 @@ public class FunNode extends RegionNode {
     // uniform call syntax, including callbacks forwarded by another class.
     public Type defaultArg(int idx) {
         Type t = sig().arg(idx);
+        // Default private construction memory publishes no identities. Keep
+        // its unknown contents and the broad signature for actual callers.
+        if( t instanceof TypeMem mem && mem._one )
+            return mem.makeFrom(XInt.EMPTY,XInt.EMPTY);
+        // Partial objects have stronger constraints
         if( t instanceof TypeMemPtr ptr && ptr._partial &&
-            !(idx==0 && sig().nargs()>1 && sig().arg(1) instanceof TypeMem) ) return ptr.partialBound();
+            !(idx==0 && sig().nargs()>1 && sig().arg(1) instanceof TypeMem) )
+            return ptr.partialBound();
+        // Normal default args just use the signature
         if( idx!=0 || t!=TypePtr.PTR ) return t;
         TypeStruct clz = (TypeStruct)Parser.TYPES.get(TypeStruct.addClzPrefix(_compunit._cname));
         assert clz!=null;

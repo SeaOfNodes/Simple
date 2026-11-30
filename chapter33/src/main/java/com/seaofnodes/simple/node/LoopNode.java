@@ -51,6 +51,7 @@ public class LoopNode extends RegionNode {
         CProjNode f = new CProjNode(iff,1,"False").init();
         setDef(2,t);            // True continues loop, False (never) exits loop
         ReturnNode ret = fun.ret();
+        if( fun._semanticReturn==null ) fun._semanticReturn=fun.returnState();
         iff._ltree = t._ltree = _ltree;
         ret._ltree = f._ltree = fun._ltree;
 
@@ -60,6 +61,7 @@ public class LoopNode extends RegionNode {
         // executing. Keep synthetic nodes local; do not GVN into that graph.
         Node top = ConstantNode.raw(Type.TOP);
         top.setDef(0,fun);
+        top.init();
         MemMergeNode memout = new MemMergeNode();
         memout.addDef(f); // placeholder for control
         memout.addDef(top);

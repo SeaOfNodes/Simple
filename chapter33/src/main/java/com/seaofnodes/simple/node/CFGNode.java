@@ -224,10 +224,6 @@ public abstract class CFGNode extends Node {
     }
 
     public void buildLoopTree( Ary<FunNode> funs, StopNode stop) {
-        buildLoopTree(funs,stop,true);
-    }
-
-    public void buildLoopTree( Ary<FunNode> funs, StopNode stop, boolean forceExits) {
         _ltree = stop._ltree = CodeGen.CODE.XCTRL._ltree = new LoopTree((StartNode)this);
         Ary<FunNode> work = new Ary<>(FunNode.class);
 
@@ -248,11 +244,11 @@ public abstract class CFGNode extends Node {
         }
 
         for( int i=0; i<work._len; i++ )
-            pre = work.at(i)._bltWalk(pre,work.at(i),stop, post, work,forceExits);
+            pre = work.at(i)._bltWalk(pre,work.at(i),stop, post, work);
         post.clear();
     }
 
-    int _bltWalk( int pre, FunNode fun, StopNode stop, BitSet post, Ary<FunNode> work, boolean forceExits ) {
+    int _bltWalk( int pre, FunNode fun, StopNode stop, BitSet post, Ary<FunNode> work ) {
         // Pre-walked?
         if( _pre!=0 ) return pre;
         _pre = pre++;
@@ -274,7 +270,7 @@ public abstract class CFGNode extends Node {
                 if( skip( usecfg ) ) {
                     if( usecfg._pre==0 && usecfg instanceof FunNode fun2 && fun2.summary()==null ) work.add( fun2 );
                 } else
-                    pre = usecfg._bltWalk( pre, use instanceof FunNode fuse ? fuse : fun, stop, post, work,forceExits );
+                    pre = usecfg._bltWalk( pre, use instanceof FunNode fuse ? fuse : fun, stop, post, work );
             }
 
         // Post-order work: find innermost loop
@@ -298,9 +294,7 @@ public abstract class CFGNode extends Node {
                     if( ltree._par == null ) {
                         // This loop never had an If test choose to take its
                         // exit, i.e. it is a no-exit infinite loop.
-                        // Analysis needs its nesting, but a synthetic exit
-                        // must not change nonreturning summaries in .simple.
-                        if( forceExits ) ltree._head.forceExit(fun,stop);
+                        ltree._head.forceExit(fun,stop);
                         ltree._par = fun._ltree;
                     }
                     ltree = ltree._par;

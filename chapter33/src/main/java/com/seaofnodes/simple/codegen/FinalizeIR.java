@@ -3,7 +3,7 @@ package com.seaofnodes.simple.codegen;
 import com.seaofnodes.simple.node.*;
 import java.util.Arrays;
 
-// Comnpute field layouts only after SCCP and its peepholes converge.
+// Compute field layouts after SCCP settles.
 // Keep surviving functions rooted without introducing unknown callers.
 abstract class FinalizeIR {
     static void run(CodeGen code) {

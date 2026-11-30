@@ -7,7 +7,7 @@ import java.util.BitSet;
 import java.util.ArrayDeque;
 
 /** A lexical lifetime endpoint. This is a control use, not a machine operand.
- * Kept values may be raw addresses; Allocation follows them back to storage.
+ * Kept values may be raw addresses; their storage remains reachable through the conversion.
  * Retained in .simple and through inlining; erased before scheduling. */
 public class KeepAliveNode extends CFGNode {
     public KeepAliveNode(Node ctrl, Node value) { super(ctrl,value); }

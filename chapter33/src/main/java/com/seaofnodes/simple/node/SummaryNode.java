@@ -9,22 +9,12 @@ import java.util.HashMap;
 public class SummaryNode extends CFGNode implements MultiNode {
 
     public TypeTuple _state;
-    public final FunctionEffects _effects;
-    public final Allocation.Summary _allocation;
     // Callees and touched class initializers, by FIDX, for class-init cycle checks.
     public final int[] _classDependencyFIDXs;
 
     public SummaryNode(TypeTuple state, int[] classDependencyFIDXs, Node... inputs) {
-        this(state,classDependencyFIDXs,new FunctionEffects(XInt.FULL,true,state.mem()),inputs);
-    }
-    public SummaryNode(TypeTuple state, int[] classDependencyFIDXs, FunctionEffects effects, Node... inputs) {
-        this(state,classDependencyFIDXs,effects,null,inputs);
-    }
-    public SummaryNode(TypeTuple state, int[] classDependencyFIDXs, FunctionEffects effects, Allocation.Summary allocation, Node... inputs) {
         super(inputs);
         _state = state;
-        _effects = effects;
-        _allocation = allocation;
         _classDependencyFIDXs = classDependencyFIDXs;
         CodeGen.CODE.add(CodeGen.CODE._globalEscapes);
     }
@@ -36,10 +26,8 @@ public class SummaryNode extends CFGNode implements MultiNode {
         if( in(0)._type.isHigh() ) return TypeTuple.STATE.dual();
         // A library summary does not forget escapes already present in the caller.
         TypeMem mem = in(1)._type instanceof TypeMem m ? m : in(1)._type.isHigh() ? TypeMem.TOP : TypeMem.BOT;
-        if( _effects._writes!=XInt.EMPTY || _state.mem()._one )
-            mem = (TypeMem)mem.meet(_state.mem());
-        else mem = mem.escapes(_state.mem());
-        for( int i = firstArgument(); i<nIns(); i++ ) {
+        mem = (TypeMem)mem.meet(_state.mem());
+        for( int i = firstArgument(in(0)); i<nIns(); i++ ) {
             Type arg = in(i)._type;
             // Only opaque arguments can hide identities supplied by outside code.
             TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(this) : TypeMem.BOT;
@@ -52,7 +40,7 @@ public class SummaryNode extends CFGNode implements MultiNode {
         dep.addDepForwards(this);
         if( dep.addDepForwards(in(0))._type.isHigh() ) return TypeMem.START;
         TypeMem mem = (TypeMem)_state.mem();
-        for( int i = firstArgument(); i<nIns(); i++ ) {
+        for( int i = firstArgument(in(0)); i<nIns(); i++ ) {
             Type arg = dep.addDepForwards(in(i))._type;
             TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(dep) : TypeMem.BOT;
             mem = mem.escapesFrom(arg,outside);
@@ -61,10 +49,11 @@ public class SummaryNode extends CFGNode implements MultiNode {
     }
     // A class receiver is supplied by the callee, not exposed by its caller.
     // Actual uses which publish self are already represented in _state.
-    private int firstArgument() {
-        if( !(in(0) instanceof FunNode fun) ) return 2;
+    public static int firstArgument(Node f) {
+        if( f==null )  return 3;  // Extern calls ignore the passed clz ptr
+        FunNode fun = (FunNode)f; // Must be a FunNode
         TypeFunPtr sig = fun.sig();
-        return fun.isClz() || sig.nargs()>0 && sig.arg(0)==TypePtr.PTR ? 3 : 2;
+        return fun.isClz() || (sig.nargs()>0 && sig.arg(0)==TypePtr.PTR) ? 3 : 2;
     }
     @Override boolean _upgradeType(HashMap<String,Type> types) {
         TypeTuple state = (TypeTuple)_state.upgradeType(types);

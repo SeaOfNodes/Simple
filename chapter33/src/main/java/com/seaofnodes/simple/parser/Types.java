@@ -21,7 +21,11 @@ final class Types {
 
     // Will also match external names like "sys.io" or "externModule.subtype.subtype"
 
-    Type parseType() {
+    Type parseType() { return parseType(false); }
+
+    // After new, a type needs no following binding. In a declaration/parameter
+    // an unknown name is only a type when followed by a binding name.
+    Type parseType(boolean allocation) {
         if( P.peek('{') ) return parseFunctionType();
 
         int old1 = P.pos();
@@ -30,19 +34,14 @@ final class Types {
         String tname = P._lexer.matchId();
         if( tname==null ) return P.posT(old1);
 
+        Ary<String> forwards = new Ary<>(String.class);
         Type t0 = Parser.TYPES.get(tname);
         if( Parser.KEYWORDS.contains(tname) ) {
             if( t0==null ) return P.posT(old1);
         } else {
             if( t0==Type.BOTTOM || t0==Type.TOP ) return t0; // var/val
-            tname = typeName(tname).intern();
+            tname = typeName(tname,forwards).intern();
             t0 = Parser.TYPES.get(tname);
-            // Bare forward types use the same file-relative name as `new`.
-            // A later sibling declaration must complete this very type.
-            if( t0 == null && tname.indexOf('.') == -1 ) {
-                tname = fullTypeName(tname);
-                t0 = Parser.TYPES.get(tname);
-            }
         }
         Type t1 = t0==null ? TypeStruct.forward(tname) : t0;
 
@@ -78,36 +77,31 @@ final class Types {
                 break;
         }
 
-        // Check no forward ref
-        if( t0 != null ) return t2;
         // Check valid forward ref, after parsing all the type extra bits.
         // Cannot check earlier, because cannot find required 'id' until after "[]?" syntax
-        int old2 = P.pos();
-        P.match("^"); // Constructor parameter qualifier; parsed by Functions.
-        if( !P.match("!") ) P.match("~");
-        String id = P._lexer.matchId();
-        if( !(P.peek(',') || P.peek(';') || P.peek('=') || P.match("->")) || id==null )
-            return P.posT(old1);  // Reset lexer to reparse
-        P.pos(old2);              // Reset lexer to reparse
-        // Yes a forward ref, so declare it
-        forwardRefType(tname,(TypeStruct)((TypeMemPtr)t1)._obj);
+        if( t0==null && !allocation ) {
+            int old2 = P.pos();
+            P.match("^"); // Constructor parameter qualifier; parsed by Functions.
+            if( !P.match("!") ) P.match("~");
+            String id = P._lexer.matchId();
+            if( !(P.peek(',') || P.peek(';') || P.peek('=') || P.match("->")) || id==null )
+                return P.posT(old1);  // Reset lexer to reparse
+            P.pos(old2);              // Reset lexer to reparse
+        }
+        // Commit only after recognizing a type, never during expression lookahead.
+        for( String name : forwards )
+            forwardRefType(name,TypeStruct.forward(name));
         // Return the (array, final) type
         return t2;
     }
 
-    TypeMemPtr forwardRefType( String tname, TypeStruct tself ) {
+    private void forwardRefType( String tname, TypeStruct tself ) {
         Parser.TYPES.put(tname,tself);
         String clzName = TypeStruct.addClzPrefix( tname );
         // Only a struct declaration publishes an instance initializer.  A
         // forward type may name a file with just <clinit>, so do not invent
         // a constructor field (or overwrite an already parsed class).
         Parser.TYPES.putIfAbsent(clzName,TypeStruct.make(clzName,true));
-        return TypeMemPtr.make(tself);
-    }
-
-    TypeMemPtr forwardRefType( String tname ) {
-        tname = fullTypeName(tname);
-        return forwardRefType(tname,TypeStruct.forward(tname));
     }
 
     String fullTypeName( String tname ) {
@@ -197,57 +191,52 @@ final class Types {
         return fld;
     }
 
-    // typeName: walk known local types first, then enclosing namespaces, then
-    // file modules. A missing suffix of a known type belongs to field parsing.
-    private String typeName(String name) {
-        if( Parser.TYPES.containsKey(name) ) return dottedName(name,false);
+    // TODO: Backport qualified-name parsing to Chapters 28a-32.
+    // Resolve only the first component. Expression lookup uses this without
+    // consuming member access; type lookup then consumes the qualified tail.
+    String knownTypeName(String name) {
+        if( Parser.TYPES.containsKey(name) || Parser.TYPES.containsKey(TypeStruct.addClzPrefix(name)) ) return name;
         String root = P._nestedType;
         int dot = root.indexOf('.');
         if( dot!=-1 ) root = root.substring(0,dot);
-        if( name.equals(root) ) return rootedName(name);
+        if( name.equals(root) ) return name;
 
         for( String nest = P._nestedType; ; ) {
             String full = nest+"."+name;
-            if( Parser.TYPES.containsKey(full) ) return dottedName(full,false);
+            if( Parser.TYPES.containsKey(full) || Parser.TYPES.containsKey(TypeStruct.addClzPrefix(full)) ) return full;
             int idx = nest.lastIndexOf('.');
             if( idx==-1 ) break;
             nest = nest.substring(0,idx);
         }
-        CompUnit cu = ParseAll.findCompUnit(P._code,P._ref,name);
-        return dottedName(cu==null ? name : cu._cname,true);
+        return null;
     }
 
-    private String dottedName(String name, boolean forward) {
-        while( true ) {
-            int old = P.pos();
-            if( !P.match(".") ) return name;
-            String part = P.matchId();
-            if( part==null || (!forward && !Parser.TYPES.containsKey(name+"."+part)) ) {
-                P.pos(old);
-                return name;
-            }
-            name += "."+part;
+    private String typeName(String id, Ary<String> forwards) {
+        String name = knownTypeName(id);
+        if( name==null ) {
+            CompUnit cu = ParseAll.findCompUnit(P._code,P._ref,id);
+            name = cu==null ? fullTypeName(id) : cu._cname;
         }
-    }
-
-    // A root-qualified name may introduce an as-yet-undeclared nested type
-    // inside the current lexical namespace. Once forward, keep its full tail.
-    private String rootedName(String name) {
-        boolean forward = false;
+        if( !Parser.TYPES.containsKey(name) ) forwards.push(name.intern());
         while( true ) {
             int old = P.pos();
             if( !P.match(".") ) return name;
             String part = P.matchId();
-            if( part==null ) { P.pos(old); return name; }
-            String full = name+"."+part;
-            boolean known = Parser.TYPES.containsKey(full);
-            if( !known && !forward &&
-                !(P._nestedType.equals(name) || P._nestedType.startsWith(name+".")) ) {
+            if( part==null ) {
                 P.pos(old);
                 return name;
             }
-            name = full;
-            forward |= !known;
+            String full = name+"."+part;
+            Type parent = Parser.TYPES.get(name);
+            // Closed types can still be followed by an allocation's member
+            // access, e.g. new Counter.step(). Open types admit nested names,
+            // whether they are forward refs or definitions still being parsed.
+            if( !Parser.TYPES.containsKey(full) && parent instanceof TypeStruct ts && !ts._open ) {
+                P.pos(old);
+                return name;
+            }
+            name = full.intern();
+            if( !Parser.TYPES.containsKey(name) ) forwards.push(name);
         }
     }
 

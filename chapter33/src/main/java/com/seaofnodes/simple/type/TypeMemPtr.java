@@ -101,7 +101,7 @@ public class TypeMemPtr extends TypeNil {
 
     // A partial declaration promises no initialized slots. Actual callers may
     // supply a sharper shape; the declaration must not manufacture those facts.
-    public TypeMemPtr partialBound() { return _partial ? makeFrom(_obj.makeInit()) : this; }
+    public TypeMemPtr partialBound() { return _partial ? makeFrom(_obj.makeInit(false)) : this; }
 
     // Project field initialization onto declared field types, not stored
     // constants. A pointer field being set does not complete its referent.

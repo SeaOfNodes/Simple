@@ -1,11 +1,11 @@
-# Growing arrays: first source rewrites
+# Scope-owned growing arrays
 
-Design notes, 2026-11-21. Writable array length and the constructor return rules
-below are agreed; the parser and allocator do not implement these examples yet.
-They follow the
-[growing-array survey](growing-arrays-survey.md).
+This is the selected language and storage design, with illustrative source
+examples. Writable array length, whole-array construction scopes, and growable
+data-stack lowering are not implemented. See [memory management](memory-management.md)
+for the analysis and storage-policy boundary.
 
-The proposed rule is: `new E[]` creates an initially empty array whose growth
+The selected rule is: `new E[]` creates an initially empty array whose growth
 belongs to the allocating lexical scope. Leaving that scope ends growth,
 including returning the array. Its storage can outlive that scope; its permission
 to grow cannot. Element mutation remains allowed. Returning from a helper that
@@ -108,24 +108,13 @@ state remain.
 Cleanup must preserve errno. References into abandoned storage must not survive
 its reclamation; the lifetime check includes the failure edge.
 
-### Other exit spellings considered
-
-- `self = null` with an implicit exit hides control flow in assignment; rejected.
-- `self = null; break` separates the failure marker from the exit, makes self
-  nullable inside the body, and normally breaks only the innermost loop. Avoid it.
-- `self# = -1; break` violates the valid-length invariant and overloads an unsigned
-  length with an error sentinel. Negative lengths remain invalid.
-- `break null` could be part of a general value-producing loop/block design, but
-  here it needs a new target rule: does it exit the loop or the constructor?
-  A labeled value-break could disambiguate it, at the cost of more syntax.
-
-The chosen forms are `return self` / `return null`, ordinary loop breaks, and implicit
-successful completion at the constructor's closing brace. No magic assignment,
-negative-length sentinel, or dedicated finish keyword is required.
+Explicit returns keep completion distinct from mutation: assigning null to self
+would hide control flow, a negative length would violate the length invariant,
+and an ordinary break belongs to the nearest loop. No finish keyword is needed.
 
 ## Growing and trimming with `#`
 
-Try extending the existing length notation rather than adding a finish keyword:
+Extend the existing length notation during construction:
 
 | Expression | Proposed meaning during construction |
 |---|---|
@@ -224,7 +213,7 @@ than the old implementation's possible full extra chunk.
 No regular read chunk and no final copy remain. Physical alignment or mapped-page
 slack can remain after trimming; the logical result length is exactly `used`.
 
-## What these examples settle, and what they do not
+## Placement and borrowing constraints
 
 Floating formatting uses the same extend/fill/trim pattern as direct I/O:
 remember the current length, extend by enough space for the requested format,
@@ -257,3 +246,27 @@ different: references into the removed tail must be gone before that storage is
 reclaimed or reused. For these byte programs there are no typed interior
 references, and the native borrow ends before the final trim. Future inline
 objects need that restriction; non-moving alone does not make shrinking safe.
+
+## Persistent containers
+
+Finishable builders and persistent resizable containers have different needs.
+A byte stream, rendered string, or parsed number array can end growth at a
+lexical boundary. Timers, bitsets, and Canvas pixel buffers grow between unrelated
+operations and need an explicit container/storage policy. Consolidating coupled
+timer arrays into entries can simplify placement; it does not remove other live
+growth at the same stack tip. The storage heuristic may choose another growth
+stack, replacement buffers, or report an unsupported layout.
+
+Backing-array aliases are observable. Replacing `v.buf` or `Canvas.pixels` does
+not by itself authorize recycling the old array. An `E[^]` deletable array needs
+proof that no usable aliases or raw-address borrows survive deletion. Ordinary
+arrays retain their automatic-lifetime behavior. Buddy allocation can reuse the
+array header only after this proof; type-compatible element storage alone cannot
+make a stale length field safe. These ownership proofs and runtime recycling
+remain unimplemented.
+
+Time formatting should append into a supplied destination. Floating formatting
+can use the extend/fill/trim protocol above, with a bounded native helper writing
+directly into the destination. Arbitrary interpolation expressions obey ordinary
+lifetime and growth-placement rules: a retained inner result can obstruct the
+outer array's next extension.

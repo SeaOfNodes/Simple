@@ -4,7 +4,6 @@ import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.type.*;
 import com.seaofnodes.simple.util.*;
 
-import java.awt.*;
 import java.util.*;
 
 /** Allocation-site points-to analysis of the optimized graph.  One object per
@@ -13,14 +12,16 @@ import java.util.*;
  *  <p></p>
  *  Facts only grow.  Reading a fact registers a dependency; changing it
  *  schedules its readers.  Loads/stores discover field dependencies as their
- *  bases grow.  Unknown means arbitrary storage, not an empty points-to set.
+ *  bases grow.  Unknown denotes storage outside the local Site collection.
+ *  Separate-compilation boundaries are incomplete; these facts must not yet
+ *  authorize storage reclamation.
  */
 public final class Allocation2 {
     private final CodeGen _code;
 
     // ---------------------------------
     // Things that can be pointed-at; a NewNode allocation or a static pre-
-    // initialized Constant (basically a NewNode moved to program genysis).
+    // initialized Constant (basically a NewNode moved to program startup).
     public static final class Site {
         public final Node _node; // NewNode or static ConstantNode
         // Each field has its own set of things it points to.  This array is
@@ -72,14 +73,6 @@ public final class Allocation2 {
             if( field==null )
                 _byFld[fx] = field = new Points();
             return field;
-        }
-
-        // Transitively escape
-        void escapes( HashSet<Site> escapes ) {
-            if( _byFld != null )
-                for( Points fld : _byFld )
-                    if( fld != null )
-                        throw Utils.TODO();
         }
 
         @Override public String toString() { return str(new SB()).toString(); }
@@ -137,7 +130,7 @@ public final class Allocation2 {
         //
         // Have a Point, merge the Point._unknown and all Point._sites.
         // Have a HashSet<Site> instead.
-        // Have a Type, filer by Type.
+        // Have a Type, filter by Type.
         // Have a WorkList, add changes if progress.
 
         // Merge Site into our existing Sites, return true if progress
@@ -164,13 +157,20 @@ public final class Allocation2 {
                 changed(work);
         }
 
+        // TODO: Track field growth after a site first escapes, including fields
+        // which are still empty. Visiting each site once is not a lifetime proof.
         boolean mergeTransitive( Points p ) {
             boolean progress = false;
             for( Site site : p._sites )
                 if( _sites.add(site) ) {
                     progress = true;
-                    if( site._byFld != null )
-                        throw Utils.TODO("transitive");
+                    if( site._byFld != null ) {
+                        for( int i=0; i<site._byFld.length; i++ ) {
+                            Points field = site._byFld[i];
+                            if( field != null )
+                                mergeTransitive(field);
+                        }
+                    }
                 }
             return progress;
         }
@@ -182,8 +182,7 @@ public final class Allocation2 {
         }
 
         public boolean contains(Site site) {
-            // Unknown sites are none of these, so it never contains one
-            //if( _unknown ) throw Utils.TODO();
+            // Unknown sites are outside this collection.
             return _sites.contains(site);
         }
 
@@ -250,10 +249,13 @@ public final class Allocation2 {
                 points(_work.push(n));
                 // ConstantNodes imply some memory was pre-allocated at
                 // start time (unlike NewNodes, which make new every time)
-                if( n instanceof ConstantNode con && n._type.isConstant() )
+                if( n instanceof ConstantNode && n._type.isConstant() )
                     getPts(n).merge(site(n));
 
-            } else if( n instanceof StoreNode st && st.val()._type instanceof TypeMemPtr ) {
+            } else if( n instanceof CallEndNode || n instanceof SummaryNode ||
+                       n instanceof StoreNode st && st.val()._type instanceof TypeMemPtr ) {
+                // Includes Calls and Summaries that call external functions
+                // and escape all arguments, even if they do not return a reference.
                 _work.push(n);
             }
 
@@ -271,15 +273,9 @@ public final class Allocation2 {
 
     // Solve the points-to
     private void solve() {
-        int steps=0;   // Steps to solve; nice binary search for solver crashes
-        // Pass work to be done in backdoor _reader, to avoid having to pass it
-        // everywhere
-        // Current worklist element being worked on
         Node n;
-        while( (n = _work.pop()) != null ) {
-            steps++;
+        while( (n = _work.pop()) != null )
             transfer( n );
-        }
     }
 
     private Points read(Node node, Node dep) {
@@ -296,30 +292,28 @@ public final class Allocation2 {
                 if( field!=null )
                     field.merge(src,_work);
             }
-            // Storing local values into unknown sites
             if( bases._unknown && _escapes.mergeTransitive(src) )
                 _escapes.changed(_work);
         }
 
-        //case CLInitNode init when !init.bypass() -> {
-        //    FunNode fun = _code.link(init.cu());
-        //    if( fun==null || fun.summary()!=null ) effects(n,fun);
-        //}
         case CallEndNode cend -> cend(cend);
+        case SummaryNode sum ->  escapeCallArgs(sum,sum.in(0),n);
         case ReturnNode ret -> {
-            if( reference(ret.expr()._type) ) points(n).merge(read(ret.expr(),n), _work);
+            if( reference(ret.expr()._type) ) {
+                Points result = read(ret.expr(),n);
+                points(n).merge(result, _work);
+                if( ret.fun().in(1) instanceof StartNode &&
+                    _escapes.mergeTransitive(result) )
+                    _escapes.changed(_work);
+            }
         }
-        //case PtrToIntNode raw -> {
-        //    int[] writes=XInt.EMPTY;
-        //    if( raw.in(1)._type instanceof TypeMemPtr ptr && ptr._obj._fields!=null ) {
-        //        if( ptr._obj.isAry() ) writes=XInt.make(ptr._obj.field("[]")._alias);
-        //        else for( Field field : ptr._obj._fields ) writes=XInt.make(writes,field._alias);
-        //    } else writes=XInt.FULL;
-        //    opaque(n,writes,"raw-address access");
-        //}
-        //case NewNode alloc -> {} // Seeded before solving.
         case ConstantNode con -> { // Constant static memory already handled
             assert n._type instanceof TypeMemPtr;
+            // Constant non-constants are the default argument from an unknown
+            // caller; means any escaped allocation of the correct type might
+            // come in here
+            if( !n._type.isConstant() && points(n).merge(_escapes.addDep(n),((TypeMemPtr)n._type)._obj) )
+                points(n).changed(_work);
         }
 
         case PhiNode phi -> {
@@ -329,11 +323,13 @@ public final class Allocation2 {
                 assert !phi.region().in(i)._type.isHigh();
                 if( phi.in(i)._type==Type.NIL ) continue; // null does not point to anything
                 if( phi.in(i)._type.isHigh() ) continue; // Never-exit as a TOP here
+                // TODO: TypeCheck runs later; malformed programs can still
+                // supply non-reference actual arguments here.
                 assert reference(phi.in(i)._type);
                 progress |= dst.merge(read(phi.in(i),n));
                 // If getting from the unknown caller, might get all the escapes
                 if( phi instanceof ParmNode && i==1 && phi.region().in(i) instanceof StartNode )
-                    progress |= dst.merge(_escapes.addDep(phi),phi._type);
+                    progress |= dst.merge(_escapes.addDep(phi),((TypeMemPtr)phi._type)._obj);
             }
             if( progress ) dst.changed(_work);
         }
@@ -365,7 +361,9 @@ public final class Allocation2 {
         case GuardNode     guard -> forward(guard);
         case ConstructNode con   -> forward(con);
         case InitViewNode  view  -> forward(view);
-        //case ConvertNode   conv  -> forward(conv ,nonNull);
+        case ConvertNode conv -> {
+            if( reference(conv.in(1)._type) ) forward(conv);
+        }
         case ArrayInitNode init  -> points(n).merge(read(init.in(2),n),_work);
         default ->
             throw Utils.TODO("transfer: "+n.getClass().getSimpleName());
@@ -378,36 +376,57 @@ public final class Allocation2 {
     }
 
     private void cend(CallEndNode cend) {
-        assert reference(cend._type); // Only here for calls returning pointers
         CallNode call = cend.call();
         if( Intrinsic.arrayDelete(call) || Intrinsic.pure(call) )
-            throw Utils.TODO("untested");//return;
+            throw Utils.TODO("Allocation2 intrinsic call transfer");
         if( !(call.fptr()._type instanceof TypeFunPtr fp) )
             throw Utils.TODO("why weak tfp");
-        assert !XInt.isHigh(fp.fidxs()); // Again, why any dead calls here?
+        // Calls unknown functions?
+        int firstArg = XInt.isHigh(fp.fidxs()) ? 2 : 0;
 
         if( !(cend._type instanceof TypeTuple state) )
             throw Utils.TODO("why weak return");
         Type result = state.ret();
 
-        Points p = points(cend);
+        // Can be here for Calls returning non-references, but to escaping functions
+        Points p = reference(result) ? points(cend) : null;
         boolean progress = false;
         // Walk target functions
         for( int fidx = XInt.next(fp.fidxs(),0); fidx>=0; fidx = XInt.next(fp.fidxs(),fidx) ) {
             FunNode fun = _code.link(fidx);
-            if( fun==null || fun._extern || fun.summary()!=null ) {
-                // Might return some unknown allocation
-                progress |= p.merge(_escapes.addDep(cend), ((TypeMemPtr)result)._obj);
-                // All arguments escape as well
-                for( int i=3; i<call.nIns(); i++ )
-                    if( reference(call.in(i)._type) )
-                        throw Utils.TODO("");
-            } else {
+            if( fun==null || fun._extern || fun.summary() !=null ) {
+                int x = SummaryNode.firstArgument(fun);
+                if( firstArg==0 ) firstArg = x;
+                else assert firstArg==x;
+            } else if( p!=null ) {
                 progress |= p.merge(read(fun.ret(),cend));
             }
         }
+
+        if( firstArg != 0 ) {
+            // Might return some unknown allocation
+            if( p != null )
+                progress |= p.merge(_escapes.addDep(cend), ((TypeMemPtr)result)._obj);
+            // All arguments escape as well
+            escapeCallArgs(call,firstArg,cend);
+        }
         if( progress )  p.changed(_work);
     }
+
+    // Calling an unknown function escapes the call's args
+    void escapeCallArgs(Node call, Node fun, Node dep) {
+        int first = SummaryNode.firstArgument(fun);
+        escapeCallArgs(call,first,dep);
+    }
+
+    void escapeCallArgs(Node call, int first, Node dep) {
+        // Skip the class arg
+        for( int i=first; i<call.nIns()-1; i++ )
+            if( reference(call.in(i)._type) &&
+                _escapes.mergeTransitive(read(call.in(i),dep)) )
+                _escapes.changed(_work);
+    }
+
 
     // Count incoming edges; mark special a single incoming ptr
     private void incoming() {
@@ -423,13 +442,12 @@ public final class Allocation2 {
 
 
     // ---------------------------------
-    /** Re-evaluate every constraint after convergence.  Used by the review
-     *  sweep and focused tests, not the production hot path.  Includes facts
-     *  without readers. */
+    /** Re-evaluate every constraint after convergence. Used by assertions and
+     *  explicit tests, including facts without readers. */
     public boolean verify() {
         String before = toString();
         _code._start.walk( n -> {
-                if( reference(n._type) ||
+                if( reference(n._type) || n instanceof CallEndNode || n instanceof SummaryNode ||
                         (n instanceof StoreNode st && st.val()._type instanceof TypeMemPtr) )
                     _work.push(n);
                 return null;

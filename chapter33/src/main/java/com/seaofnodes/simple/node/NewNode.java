@@ -44,12 +44,13 @@ public class NewNode extends Node implements MultiNode {
     @Override public TypeTuple compute() {
         if( ctrl()._type.isHigh() )
             return TypeTuple.DEAD_NEW;
-        TypeStruct ts = _ts.isAry() ? _ts : _ts.makeInit();
+        boolean opto = CodeGen.CODE._phase.ordinal() >= CodeGen.Phase.Opto.ordinal();
+        TypeStruct ts = _ts.isAry() ? _ts : _ts.makeInit(opto);
+        // Arrays get pre-zeroed by constructor.  Object fields start at
+        // Scalar.BOT during parsing, Scalar.TOP during Opto; declaration
+        // defaults are explicit Stores. This is
+        // private memory, so no aliases escape yet.
         return TypeTuple.make(TypeMemPtr.make(_ts).withDelete(_deletable),
-                              // Arrays get pre-zeroed by constructor.
-                              // Object fields start at Scalar.BOT; declaration
-                              // defaults are explicit Stores. This is private
-                              // memory, so no aliases escape yet.
                               TypeMem.make(1,ts,true,false,false,null,null));
     }
 

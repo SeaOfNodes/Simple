@@ -71,6 +71,7 @@ public class ReturnNode extends CFGNode {
     }
 
     @Override public Parser.ParseException err() {
+        if( _fun._semanticReturn!=null && _fun._semanticReturn.ctl()==Type.XCONTROL ) return null;
         if( ctrl()._type == Type.CONTROL &&
             expr()._type == Type.TOP )
             return Parser.error("No defined return type",null);

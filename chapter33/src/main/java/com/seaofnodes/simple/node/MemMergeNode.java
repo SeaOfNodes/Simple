@@ -131,7 +131,6 @@ public class MemMergeNode extends Node {
                 }
             }
             return TypeMem.makePrivate(ts);
-
         }
 
         // Normal public memory; meet across escaped inputs

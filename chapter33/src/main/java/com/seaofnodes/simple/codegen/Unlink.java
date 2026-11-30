@@ -38,7 +38,7 @@ abstract class Unlink {
         }
         code.releaseUnlinkedNodes();
         for( Node n : nodes )
-            if( n instanceof StartCUNode unitStart ) detachEmptyStart(unitStart);
+            if( n instanceof StartCUNode unitStart ) detachUnscheduledStart(unitStart);
         // A summary is a dispatch target, not a schedulable implementation.
         // Retain its own wrapper graph without including it in this schedule.
         for( int i = 0; i<stop.nIns(); i++ ) {
@@ -143,7 +143,7 @@ abstract class Unlink {
         }
         code.releaseUnlinkedNodes();
         for( CompUnit cu : code._compunits.values() )
-            if( cu._start!=null && !cu._start.isDead() ) detachEmptyStart(cu._start);
+            if( cu._start!=null && !cu._start.isDead() ) detachUnscheduledStart(cu._start);
 
         code._stop.walk(n -> {
             if( n instanceof CallEndNode cend )
@@ -156,10 +156,17 @@ abstract class Unlink {
         });
     }
 
-    private static void detachEmptyStart(StartCUNode start) {
-        // An unused unit can lose its outer Stop edge during optimization.
-        // Detach its empty wrapper from the scheduling root as well.
-        if( start.in(1) instanceof StopCUNode stop && stop.nIns()==0 ) start.setDef(0,null);
+    private static void detachUnscheduledStart(StartCUNode start) {
+        // Empty units and unloaded summaries have no body to schedule. An
+        // internal imported callee can retain its summary wrapper even after
+        // losing the outer Stop edge; detach its Start edge as well.
+        if( !(start.in(1) instanceof StopCUNode stop) ) return;
+        for( Node n : stop._inputs )
+            if( ((ReturnNode)n).fun().summary()==null ) return;
+        start.setDef(0,null);
+        for( Node use : stop._outputs.asAry() )
+            if( use instanceof StopNode outer )
+                outer.delDef(outer._inputs.find(stop));
     }
 
     private static void restoreRPC(FunNode fun) {
