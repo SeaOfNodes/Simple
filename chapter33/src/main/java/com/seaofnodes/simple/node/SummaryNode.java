@@ -33,7 +33,13 @@ public class SummaryNode extends CFGNode implements MultiNode {
             TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(this) : TypeMem.BOT;
             mem = mem.escapesFrom(arg,outside);
         }
-        return TypeTuple.make(_state.ctl(),mem,_state.ret());
+        Type result = _state.ret();
+        // A remote unknown callback can also be one this caller supplied.
+        // Import rebasing excludes local IDs initially; ordinary escape flow
+        // adds the accessible ones back, without admitting private locals.
+        if( result instanceof TypeFunPtr fp && XInt.isHigh(fp._fidxs) )
+            result = fp.makeFrom(XInt.meet(fp._fidxs,mem._escFs));
+        return TypeTuple.make(_state.ctl(),mem,result);
     }
     @Override public Node idealize() { return null; }
     public TypeMem exposed(Node dep) {

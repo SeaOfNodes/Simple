@@ -199,7 +199,9 @@ final class References {
             P.classInit(site,expr);
 
         // With no field, we will update the bulk memory
-        int alias = fld==null ?  1          : fld._alias;
+        // A forward type's invented field is only a structural constraint.
+        // Its eventual imported declaration can have a different alias.
+        int alias = fld==null || ts._fref ? 1 : fld._alias;
         Type decl = fld==null ? Type.BOTTOM : fld._t;
 
         // Field offset; fixed for structs, computed for arrays

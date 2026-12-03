@@ -70,7 +70,7 @@ public class ScopeNode extends MemMergeNode {
     // Extra guards; tested predicates and cast results
     private final Ary<Node> _guards;
     private Pending _keeps; // Materialized only when a scope has a real address use
-    private final Ary<Node> _emptyKeeps = new Ary<>(Node.class); // Zeroes and lazy loop sentinels
+    private final Ary<Node> _emptyKeeps = new Ary<>(Node.class); // Zeroes only
 
     // A new ScopeNode
     public ScopeNode() {
@@ -133,7 +133,9 @@ public class ScopeNode extends MemMergeNode {
     public int keepDepth() { return _keeps==null ? _emptyKeeps.size() : _keeps.nIns(); }
     private Node keepAt(int i) { return _keeps==null ? _emptyKeeps.at(i) : _keeps.in(i); }
     private void materializeKeeps(Node value) {
-        if( _keeps!=null || value==CodeGen.CODE.ZERO || value instanceof ScopeNode ) return;
+        // Lazy loop sentinels need real edges too: an early Return can retain
+        // one after the loop closes, and must keep its pending values alive.
+        if( _keeps!=null || value==CodeGen.CODE.ZERO ) return;
         _keeps=new Pending().keep();
         for( Node n : _emptyKeeps ) _keeps.addDef(n);
         _emptyKeeps.clear();

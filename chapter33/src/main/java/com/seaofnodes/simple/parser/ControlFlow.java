@@ -61,9 +61,9 @@ final class ControlFlow {
         boolean doRHS = false;  // RHS is optional for if/else and trinary
         if( fside.equals("else") ) P._scope.pushKeep();
         Node rhs = switch( fside ) {
-        case "else" -> (doRHS = P.match(fside)) ? P.statements.parseStatement() : P.con(lhs._type.makeZero());
-        case ":"    -> (doRHS = P.match(fside)) ? P.expressions.parseAssignment()      : P.con(lhs._type.makeZero());
-        case "&&"   -> P.con(lhs._type.makeZero()); // pred && expr_is_ignored
+        case "else" -> (doRHS = P.match(fside)) ? P.statements.parseStatement() : ZeroNode.make(lhs);
+        case ":"    -> (doRHS = P.match(fside)) ? P.expressions.parseAssignment() : ZeroNode.make(lhs);
+        case "&&"   -> ZeroNode.make(lhs); // pred && expr_is_ignored
         case "||"   -> P.expressions.parseLogical();            // pred || expr
         default     -> throw TODO();
         };

@@ -126,6 +126,20 @@ public class GlobalBits {
         return findOrNext(fileBits._local2Clz.at(fileLocal), fileBits._local2Order.at(fileLocal));
     }
 
+    // Install the file's identity universe and return destination-only bits.
+    // A remote infinite tail denotes unknown identities, not local identities
+    // absent from the file. Shared global identities keep their remote membership.
+    public int[] importExclusions(GlobalBits fileBits) {
+        int limit = _local;
+        int[] missing = XInt.alloc((limit>>>5)+2);
+        for( int i=RESERVED; i<limit; i++ ) missing[(i>>>5)+1] |= 1<<i;
+        for( int i=RESERVED; i<fileBits._local; i++ ) {
+            int mapped = map(fileBits,i);
+            if( mapped<limit ) missing[(mapped>>>5)+1] &= ~(1<<mapped);
+        }
+        return XInt.intern(missing);
+    }
+
     // Map a global {clz,order} to a local one; keep any existing mapping or
     // make a new one as needed.
     private int findOrNext(String clz, int order ) {

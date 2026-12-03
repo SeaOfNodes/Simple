@@ -84,13 +84,12 @@ public class TypeRPC extends Type {
             baos.write(TAGOFFS[_type] + 1);
             baos.packed2(rpc());
         } else {                // Generic
-            assert !XInt.isHigh(_rpcs); // Not serializing above-center RPC
             baos.write(TAGOFFS[_type] + 2);
             XInt.packed(baos,_rpcs);
         }
     }
     static TypeRPC packed( int tag, BAOS bais ) {
-        if( tag==0 ) return BOT;
+        if( tag==0 ) return malloc(XInt.FULL); // Remapping must not mutate BOT.
         if( tag==1 ) return malloc(XInt.make(bais.packed2()));
         return malloc(XInt.packed(bais));
     }

@@ -583,56 +583,81 @@ public class Type /*implements Cloneable*/ {
         };
     }
 
-    // Read a packed Type array
-    public static Type[] packed( BAOS bais, String[] strs, int ntypes, HashMap<String,Type> existingTypes,
+    // Declarations accept values supplied by future callers. Saved analysis
+    // facts describe the file's universe and exclude destination-only identities.
+    public record ImportedTypes(Type[] values, Type[] bounds) {}
+    public static ImportedTypes packed( BAOS bais, String[] strs, int ntypes,
                                  GlobalBits fileAliases, GlobalBits aliases,
                                  GlobalBits fileFidxs  , GlobalBits fidxs  ,
                                  GlobalBits fileRpcs   , GlobalBits rpcs   ) {
+        int[] aliasExclusions = aliases.importExclusions(fileAliases);
+        int[] fidxExclusions  = fidxs  .importExclusions(fileFidxs);
+        int[] rpcExclusions   = rpcs   .importExclusions(fileRpcs);
         Type[] types = new Type[ntypes];
+        Type[] bounds = new Type[ntypes];
+        BAOS declarations = new BAOS(bais.buf(),bais.size());
         // Read Types in ID# order, no children
-        for( int i=0; i<ntypes; i++ )
+        for( int i=0; i<ntypes; i++ ) {
             types[i] = Type.packed(bais,strs);
+            bounds[i] = Type.packed(declarations,strs);
+        }
         // Start possibly recursive type collection
         BOTTOM.recurOpen();
         // Read Types in ID# order, only children
         for( int i=0; i<ntypes; i++ ) {
             VISIT.put(types[i]._uid,types[i]);
+            VISIT.put(bounds[i]._uid,bounds[i]);
             int nkids = types[i].nkids();
-            for( int j=0; j<nkids; j++ )
-                types[i].set(j,types[bais.packed4()]);
+            for( int j=0; j<nkids; j++ ) {
+                int kid = bais.packed4();
+                // A function value's signature is a bound on future calls,
+                // including callbacks they may supply or receive.
+                types[i].set(j,types[i] instanceof TypeFunPtr ? bounds[kid] : types[kid]);
+                bounds[i].set(j,bounds[kid]);
+            }
         }
         // Remap file-local aliases/fidxs/rpcs into this compilation unit's
         // local dense indexes via their global identities.
         for( int i=0; i<ntypes; i++ ) {
-            if( types[i] instanceof Field fld ) {
-                if( fld._alias >= GlobalBits.RESERVED )
-                    fld._alias = aliases.map(fileAliases,fld._alias);
-            }
-            if( types[i] instanceof TypeFunPtr tfp )
-                tfp._fidxs = remapBits(fileFidxs,fidxs,tfp._fidxs,GlobalBits.RESERVED);
-            if( types[i] instanceof TypeRPC rpc )
-                rpc._rpcs = remapBits(fileRpcs,rpcs,rpc._rpcs,GlobalBits.RESERVED);
-            if( types[i] instanceof TypeMem mem ) {
-                if( mem._alias >= GlobalBits.RESERVED )
-                    mem._alias = aliases.map(fileAliases,mem._alias);
-                mem._escFs = remapBits(fileFidxs  ,fidxs  ,mem._escFs,GlobalBits.RESERVED);
-                mem._escAs = remapBits(fileAliases,aliases,mem._escAs,GlobalBits.RESERVED);
-            }
+            remap(types[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,aliasExclusions,fidxExclusions,rpcExclusions);
+            remap(bounds[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,XInt.EMPTY,XInt.EMPTY,XInt.EMPTY);
         }
 
-        // Intern them all at once
-        BOTTOM.recurClose(types);
-        return types;
+        // Intern both views together; unchanged types still share one instance.
+        Type[] both = new Type[2*ntypes];
+        System.arraycopy(types,0,both,0,ntypes);
+        System.arraycopy(bounds,0,both,ntypes,ntypes);
+        BOTTOM.recurClose(both);
+        System.arraycopy(both,0,types,0,ntypes);
+        System.arraycopy(both,ntypes,bounds,0,ntypes);
+        return new ImportedTypes(types,bounds);
     }
 
-    private static int[] remapBits(GlobalBits fileBits, GlobalBits bits, int[] fileLocals, int firstMapped ) {
-        if( fileLocals == XInt.EMPTY || fileLocals == XInt.FULL )
+    private static void remap(Type t, GlobalBits fileAliases, GlobalBits aliases,
+                              GlobalBits fileFidxs, GlobalBits fidxs, GlobalBits fileRpcs, GlobalBits rpcs,
+                              int[] aliasExclusions, int[] fidxExclusions, int[] rpcExclusions) {
+        if( t instanceof Field fld && fld._alias >= GlobalBits.RESERVED )
+            fld._alias = aliases.map(fileAliases,fld._alias);
+        if( t instanceof TypeFunPtr tfp )
+            tfp._fidxs = remapBits(fileFidxs,fidxs,tfp._fidxs,fidxExclusions);
+        if( t instanceof TypeRPC rpc )
+            rpc._rpcs = remapBits(fileRpcs,rpcs,rpc._rpcs,rpcExclusions);
+        if( t instanceof TypeMem mem ) {
+            if( mem._alias >= GlobalBits.RESERVED )
+                mem._alias = aliases.map(fileAliases,mem._alias);
+            mem._escFs = remapBits(fileFidxs  ,fidxs  ,mem._escFs,fidxExclusions);
+            mem._escAs = remapBits(fileAliases,aliases,mem._escAs,aliasExclusions);
+        }
+    }
+
+    private static int[] remapBits(GlobalBits fileBits, GlobalBits bits, int[] fileLocals, int[] exclusions ) {
+        if( fileLocals == XInt.EMPTY )
             return fileLocals;
         boolean complement = XInt.isHigh(fileLocals);
         if( complement ) fileLocals = XInt.dual(fileLocals);
-        int[] locals = XInt.EMPTY;
+        int[] locals = complement ? exclusions : XInt.EMPTY;
         for( int fileLocal = XInt.next(fileLocals,-1); fileLocal >=0; fileLocal = XInt.next(fileLocals,fileLocal) )
-            locals = XInt.make(locals,fileLocal < firstMapped ? fileLocal : bits.map(fileBits,fileLocal));
+            locals = XInt.make(locals,fileLocal < GlobalBits.RESERVED ? fileLocal : bits.map(fileBits,fileLocal));
         return complement ? XInt.dual(locals) : locals;
     }
 

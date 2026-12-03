@@ -456,4 +456,92 @@ public class Chapter33Test {
                                  123,true,TypeInteger.BOT).driver(CodeGen.Phase.Allocation2);
         assertTrue(code._allocation2.verify());
     }
+    @Test public void testLateImportUniverses() {
+        ImportTestSupport.checkUniverses();
+    }
+
+    @Test public void testLateImportReturnedCallback() throws Exception {
+        Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs")),"late-callback-");
+        new CodeGen(null,lib.toString(),null,"Relay","val relay_noInline={{i64->i64} f -> f;}; return 0;",
+            123,true,TypeInteger.BOT).driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        CodeGen code=new CodeGen(null,null,new Ary<>(new String[]{lib.toString()}),"Client","""
+            val _sent={i64 x -> x+1;};
+            val _private={i64 x -> x-1;};
+            val main={->Relay.relay_noInline(_sent);};
+            return 0;
+            """,123,true,TypeInteger.BOT).driver(CodeGen.Phase.Opto);
+        FunNode sent=null, hidden=null, relay=null;
+        for( FunNode fun : code._linker ) if( fun!=null ) {
+            if( "_sent".equals(fun._name) ) sent=fun;
+            if( "_private".equals(fun._name) ) hidden=fun;
+            if( "relay_noInline".equals(fun._name) ) relay=fun;
+        }
+        assertNotNull(sent); assertNotNull(hidden); assertNotNull(relay);
+        TypeFunPtr result=(TypeFunPtr)((TypeTuple)relay.summary()._type).ret();
+        assertTrue(XInt.bit(result._fidxs,sent.sig().fidx()));
+        assertFalse(XInt.bit(result._fidxs,hidden.sig().fidx()));
+        assertFalse(hidden.unknownCallers());
+    }
+
+    @Test public void testDeferredConditionalZero() {
+        for( String source : new String[]{
+            "val test={->arg;}; return arg && (test()==1);",
+            "val test={->arg;}; return arg && (test()==1 && test()==1);",
+            "val test={->arg;}; return 0 && (test()==1);"
+        } ) {
+            CodeGen code;
+            try { code=compile(source); }
+            catch( Exception e ) { throw new AssertionError(source,e); }
+            assertEquals("0",Eval2.eval(code,0));
+            assertNull(code._start.walk(n -> n instanceof ZeroNode ? n : null));
+        }
+    }
+
+    @Test public void testLateImportPrivateFunctions() throws Exception {
+        Path root=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs")),"late-import-");
+        Path src=Files.createDirectory(root.resolve("src"));
+        Path obj=Files.createDirectory(root.resolve("obj"));
+        new CodeGen(null,obj.toString(),null,"Library",
+            "val id_noInline={i64 x -> x;}; return 0;",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        Files.writeString(src.resolve("Helper.smp"),"val _hidden={i64 x -> x;}; val value_noInline={->2;}; return 0;");
+        var paths=new Ary<>(new String[]{obj.toString()});
+        String draw="val _draw={i64 x -> x+1;};";
+        String main="val main={->Library.id_noInline(1)+Helper.value_noInline();};";
+        for( boolean early : new boolean[]{true,false} ) {
+            CodeGen code=new CodeGen(src.toString(),obj.toString(),paths,"Client",
+                (early ? draw+main : main+draw)+"return 0;",123,true,TypeInteger.BOT).parse();
+            FunNode privateFun=null, library=null;
+            for( FunNode fun : code._linker ) if( fun!=null ) {
+                if( "_draw".equals(fun._name) ) privateFun=fun;
+                if( "class:Library.<clinit>".equals(fun._name) ) library=fun;
+            }
+            assertNotNull(privateFun);
+            assertNotNull(library);
+            assertNotNull("The later discovered source unit was parsed",code._compunits.get("Helper")._src);
+            TypeMem saved=(TypeMem)library.summary()._state.mem();
+            for( FunNode fun : code._linker )
+                if( fun!=null && fun._compunit._src!=null )
+                    assertFalse(fun._name,XInt.bit(saved._escFs,fun.sig().fidx()));
+            int fidx=privateFun.sig().fidx();
+            code.driver(CodeGen.Phase.Opto);
+            assertFalse(privateFun.unknownCallers());
+            assertFalse(XInt.bit(((TypeTuple)code._start._type).mem()._escFs,fidx));
+        }
+    }
+
+    @Test public void testDeferredConditionalZeroLoop() {
+        CodeGen code=compile("""
+            int count=0;
+            for( int i=0; i<4; i++ ) {
+                var inside = i>=2;
+                var border = inside && (i==2 || i==3);
+                if( border ) count++;
+            }
+            return count;
+            """);
+        assertEquals("2",Eval2.eval(code,0));
+        assertNull(code._start.walk(n -> n instanceof ZeroNode ? n : null));
+    }
+
 }

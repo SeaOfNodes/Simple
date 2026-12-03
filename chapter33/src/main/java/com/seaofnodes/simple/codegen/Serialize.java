@@ -349,7 +349,7 @@ public class Serialize {
     }
 
     // --------------------------------------------------
-    record TypeRead(Type[] types, String[] strs, GlobalBits fileAliases, GlobalBits fileFidxs, GlobalBits fileRpcs) {}
+    record TypeRead(Type[] types, Type[] bounds, String[] strs, GlobalBits fileAliases, GlobalBits fileFidxs, GlobalBits fileRpcs) {}
 
     static TypeRead readTypes( CodeGen code, ElfReader elf, GlobalBits aliases, GlobalBits fidxs, GlobalBits rpcs ) {
         if( elf._types!=null ) return elf._types;
@@ -404,10 +404,12 @@ public class Serialize {
         int[] pubTypeIds = new int[npubTypes];
         for( int i=0; i<npubTypes; i++ )
             pubTypeIds[i] = bais.packed4();
-        Type[] types = Type.packed(bais,strs,ntypes, Parser.TYPES,
+        Type.ImportedTypes imported = Type.packed(bais,strs,ntypes,
                                    fileAliases,aliases,
                                    fileFidxs  ,fidxs,
                                    fileRpcs   ,rpcs);
+        Type[] types = imported.values();
+        Type[] bounds = imported.bounds();
 
         // aliases.set(0,0);
         // Check and collect first published symbols map to TypeStructs
@@ -431,7 +433,7 @@ public class Serialize {
         }
         elf._functions = new FunctionSummary[bais.packed4()];
         for( int i = 0; i<elf._functions.length; i++ ) {
-            TypeFunPtr sig = (TypeFunPtr)types[bais.packed2()];
+            TypeFunPtr sig = (TypeFunPtr)bounds[bais.packed2()];
             TypeTuple state = (TypeTuple)types[bais.packed2()];
             String name = strs[bais.packed2()];
             int size = bais.packed4();
@@ -439,7 +441,7 @@ public class Serialize {
             for( int j = 0; j<edges.length; j++ ) edges[j]=fidxs.map(fileFidxs,bais.packed4());
             elf._functions[i]=new FunctionSummary(sig,state,name.isEmpty() ? fidxs.symbol(sig.fidx()) : name,size,edges);
         }
-        return elf._types = new TypeRead(types,strs,fileAliases,fileFidxs,fileRpcs);
+        return elf._types = new TypeRead(types,bounds,strs,fileAliases,fileFidxs,fileRpcs);
     }
 
     private static void installType(TypeStruct ts) {
@@ -471,7 +473,10 @@ public class Serialize {
         for( int i = 0; i<num; i++ ) {
             Node.Tag tag = Node.Tag.VALS[bais.packed1()];
             Type t = types[bais.packed2()];
-            Node n = tag.make(bais,strs,types,fileAliases,aliases);
+            // Node metadata is a declaration, except constant values and the
+            // saved CallEnd result/RPC. Node._type is always an analysis fact.
+            Type[] metadata = tag==Node.Tag.Con || tag==Node.Tag.CallEnd ? types : tread.bounds();
+            Node n = tag.make(bais,strs,metadata,fileAliases,aliases);
             n._type = t;
             nodes.push(n);
             // A little extra for FunNodes

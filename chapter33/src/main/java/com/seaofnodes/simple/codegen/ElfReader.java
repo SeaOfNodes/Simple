@@ -107,9 +107,9 @@ public class ElfReader {
         return _clz;
     }
 
-    // Loads strings, mappings, and types, but not Nodes.  Used after the
-    // public-string scan finds a matching Simple ELF, so parsing can resolve
-    // imported field/array aliases before the full graph is linked in later.
+    // Loads mappings, types and summaries, but not Nodes. ParseAll calls this
+    // after every local source unit has been parsed; names alone are discovered
+    // earlier through the public-string table.
     public TypeStruct loadPublicTypes(CodeGen code) {
         Serialize.readTypes(code, this, code._aliases, code._fidxs, code._rpcs);
         return _clz;

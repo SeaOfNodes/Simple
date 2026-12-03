@@ -1,6 +1,7 @@
 package com.seaofnodes.simple.codegen;
 
 import com.seaofnodes.simple.parser.Parser;
+import com.seaofnodes.simple.parser.Lexer;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.print.*;
 import com.seaofnodes.simple.type.*;
@@ -28,6 +29,7 @@ public abstract class ParseAll {
     private static final Ary<CompUnit> WORK = new Ary<>(CompUnit.class);
 
     private static final Ary<CompUnit> NEEDS_LOAD = new Ary<>(CompUnit.class);
+    private static final HashMap<String,Lexer> REQUIRED_TYPES = new HashMap<>();
 
     // Return a compilation unit (cached or new).  If new, it does not necessarily
     // need to be compiled.
@@ -88,6 +90,7 @@ public abstract class ParseAll {
     private static void parseAll(CodeGen code, CompUnit cunit) {
         WORK.clear();           // Cleanup from prior tests
         NEEDS_LOAD.clear();
+        REQUIRED_TYPES.clear();
         // Prime the pump with the first CompUnit
         enqueue(cunit);
         // Work through all unparsed compilation units and parse
@@ -100,7 +103,9 @@ public abstract class ParseAll {
                 parseOne( code, cu ); // Parse
         }
 
-        // Load all pre-compiled CompUnits
+        // All source units have now allocated their aliases, FIDXs and RPCs.
+        // Only now import type tables and summaries, so a remote cofinite set
+        // can exclude identities which belong solely to this compilation.
         for( CompUnit cu : NEEDS_LOAD )
             loadSummaries(code,cu);
 
@@ -115,6 +120,9 @@ public abstract class ParseAll {
         TypeStruct[] tss = Type.closeOver(ary.asAry(),Parser.TYPES);
         for( TypeStruct ts : tss )
             Parser.TYPES.put(ts._name,ts);
+        for( var required : REQUIRED_TYPES.entrySet() )
+            if( !(Parser.TYPES.get(required.getKey()) instanceof TypeStruct ts) || ts._fref )
+                throw Parser.error("Unknown type '"+required.getKey()+"'",required.getValue());
         for( CompUnit cu : code._compunits.values() )
             if( cu._ext==null )
                 cu._clz = (TypeStruct)Parser.TYPES.get(TypeStruct.addClzPrefix(cu._cname));
@@ -156,9 +164,11 @@ public abstract class ParseAll {
             if( Parser.TYPES.get(typeName) instanceof TypeStruct ts && !ts._fref ) continue;
             try {
                 CompUnit xcunit = findRequiredType(code,cunit,typeName);
-                if( xcunit != null )
+                if( xcunit != null ) {
                     cunit.addDep(xcunit);
-                else
+                    if( !typeName.equals(xcunit._cname) || (xcunit._obj!=null && xcunit._src==null) )
+                        REQUIRED_TYPES.putIfAbsent(typeName,required.getValue());
+                } else
                     throw Parser.error("Unknown type '"+typeName+"'",required.getValue());
             } catch( IOException ioe ) {
                 throw new RuntimeException(ioe);
@@ -175,7 +185,16 @@ public abstract class ParseAll {
             if( xcunit != null )
                 return xcunit;
         }
-        return findCUnitExternalSimple(code,typeName);
+        // Nested structs are declarations inside their owning object, not
+        // necessarily separately published compilation-unit names. Validate
+        // the full type only after that object's type table has been read.
+        for( String name=typeName; ; ) {
+            CompUnit cu = findCUnitExternalSimple(code,name);
+            if( cu!=null ) return cu;
+            int dot = name.lastIndexOf('.');
+            if( dot<0 ) return null;
+            name = name.substring(0,dot);
+        }
     }
 
     // Load the public symbols for this CompUnit, and add dependent CompUnits to the NEEDS_LOAD list.
@@ -420,8 +439,8 @@ public abstract class ParseAll {
         } catch( IOException ioe ) {
             throw new RuntimeException(ioe);
         }
-        ElfReader typedElf = code.getElf(cunit._obj);
-        if( typedElf != null ) typedElf.loadPublicTypes(code);
+        // Discover names during parsing; leave types and summaries on NEEDS_LOAD.
+        // Reading them here would precede later local declarations.
         TypeStruct clz = (TypeStruct)Parser.TYPES.get(clzName);
         if( clz == null )
             Parser.TYPES.put(clzName,clz = TypeStruct.make(clzName,true));

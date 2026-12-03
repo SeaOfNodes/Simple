@@ -79,6 +79,7 @@ public class TypeFunPtr extends TypeNil {
     @Override TypeFunPtr makeFrom( byte nil ) { return  nil ==_nil ? this : make(  nil,_open,_sig,_ret, _fidxs); }
     public    TypeFunPtr makeFrom( Type ret ) { return  ret ==_ret ? this : make( _nil,_open,_sig, ret, _fidxs); }
     public    TypeFunPtr makeFrom( int fidx ) { return make1(_nil,_open,_sig,_ret,fidx); }
+    public    TypeFunPtr makeFrom( int[] fidxs ) { return fidxs==_fidxs ? this : make(_nil,_open,_sig,_ret,fidxs); }
     public TypeFunPtr restrictFIDXs(int[] fidxs) {
         int[] ids = XInt.dual(XInt.meet(XInt.dual(_fidxs),XInt.dual(fidxs)));
         return ids==_fidxs ? this : make(_nil,_open,_sig,_ret,ids);
