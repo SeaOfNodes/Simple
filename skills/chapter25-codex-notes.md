@@ -60,7 +60,7 @@ factoring guards, type checks, and dependency direction. The chapter5 README
 teaches the rule; chapter32 retains the investigation and measurements. No
 allocator scoring experiments were adopted or backported.
 
-Continue in `chapter32/` on branch `ch32`. Chapter 31 is complete as the
+Continue in `chapter33/` on branch `ch33_try2`, starting from the completed chapter 32 compiler. Keep the full suite green between foundational changes. The previous attempt remains on `ch33_wip`; do not bring it over wholesale. Chapter 31 is complete as the
 graphics, games, and library snapshot; keep its compiler before the speedups.
 The chapter32 README teaches the current performance work: parallel test JVMs
 and lattice partitions, shallow isConstant/isFinal, log-10 verification, and
