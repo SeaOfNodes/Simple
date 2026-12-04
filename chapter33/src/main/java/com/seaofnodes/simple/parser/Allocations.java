@@ -16,13 +16,8 @@ final class Allocations {
     Node parseNew() {
         P._lexer.skipWhiteSpace();
         Lexer site=P.loc();
-        Type t = P.types.parseType();
-        if( t==null ) {
-            String tname = P._lexer.matchId();
-            if( tname==null || Parser.KEYWORDS.contains(tname) )
-                throw Parser.error("Expected a type after 'new'",site);
-            t = P.types.forwardRefType(tname);
-        }
+        Type t = P.types.parseType(true);
+        if( t==null ) throw Parser.error("Expected a type after 'new'",site);
         // Parse ary[ length_expr ]
         if( P.match("[") ) {
             boolean readonly = P.match("~");

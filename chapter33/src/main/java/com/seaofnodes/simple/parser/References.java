@@ -34,7 +34,7 @@ final class References {
                                   P.ctrl(),P.mem(),receiver,P.fldoff(receiver,name)));
     }
 
-    // Resolve a primary name, retaining its use site before speculative type lookup.
+    // Resolve a primary name, retaining its use site before class lookup.
     Node parseName(String id, int pre, int pos, int pos2) {
         Lexer site=P.loc();
         site._position=pos;
@@ -42,29 +42,16 @@ final class References {
         // Attempt a local var lookup first
         Var var = P._scope.lookup(id);
         if( var==null ) {
-            // Not a local var, try again as a type name
-            P.pos(pos);
-            Lexer nameLoc = P.loc();
-            Type t = P.types.parseType();
-            if( t!=null ) {
-                // Static <clinit> typename lookup
-                if( P.peek('.') ) // type.fld, which is really a field lookup in the class object
-                    return P.expressions.parsePostfix(P.con(t));
-                // Direct reference to a <clinit> type.  Convert the instance
-                // type to a class type name
-                if( !(t instanceof TypeMemPtr tmp) ) {
-                    //return new FRefNode(addClzPrefix(tmp._obj._name), loc()).peephole();
-                    // Not a local var, but yes a bare type... disallow a local
-                    // FREF and return null, not-a-primary parse.
-                    P.pos(pos);
-                    return null;
-                }
-            }
+            // A class name is a value here. Resolve only this identifier;
+            // every following dot is a Load, never part of a type parse.
+            String name = P.types.knownTypeName(id);
+            Type clz0 = name==null ? null : Parser.TYPES.get(TypeStruct.addClzPrefix(name));
 
             // Insert FREF outside enclosing Kind.Func scope.
             P.pos(pos2);
-            t = FRefNode.FREF_TYPE;
+            Type t = FRefNode.FREF_TYPE;
             // Check if this is a class.
+            // Even a known module needs an FRef so ParseAll records its dependency.
             CompUnit cu = ParseAll.findCompUnit(P._code,P._ref,id);
             if( cu!=null ) {
                 // Must be a final class-type
@@ -73,9 +60,10 @@ final class References {
                 if( clz == null )
                     Parser.TYPES.put(clzName,clz = TypeStruct.make(clzName,true));
                 t = TypeMemPtr.make((byte)2,clz,true);
-            }
+            } else if( clz0 instanceof TypeStruct clz )
+                return P.expressions.parsePostfix(P.con(TypeMemPtr.make((byte)2,clz,true)));
             // Define the FRef
-            var = P._scope.defineFRef(id,t,true,nameLoc);
+            var = P._scope.defineFRef(id,t,true,site);
             P.references._frefs.push((FRefNode)P._scope.in(var));
         }
 
