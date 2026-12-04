@@ -33,9 +33,49 @@ field shapes, existing Iter/SCCP propagates them, and TypeCheck checks and erase
 the views. Borrowed partials can read proven fields but cannot write; unknown
 callers promise no initialized fields. No new passes or backward demand walks.
 
-## Chapter 31: restart guidance (2026-11-14)
+## Chapter 32: restart guidance (2026-11-15)
 
-Continue work in `chapter31/`; preserve the preceding chapter snapshots.
+Use `make -j8 tests` as the normal validation/timing command going forward.
+The November 16 sweep found both `-j4` and `-j16` slower on this Windows host;
+retain `ActiveProcessorCount=2`. Keep lattice checks in their own JVMs: combining
+them after compiler-heavy tests can exhaust the existing 16-bit type IDs.
+The full lattice is required even in fast checks. `make -j8 sanity` keeps its
+four partitions plus chapter/backend and focused compiler regressions; full
+`make -j8 tests` retains library/application/CLI integration. The lattice now
+caches pairs and checks all six intermediate results per unordered triple;
+do not reduce it to one associativity equality per unordered triple, which
+would assume commutativity for intermediate types outside the gathered set.
+
+On 2026-11-16, Cliff requested backporting the shared class receiver to chapter
+28a, imported-summary handling to 28b, and both through the later snapshots.
+The chapter28a README now owns that explanation. Preserve 28a/28b's monolithic
+parser and Scope-based instance construction when adapting this fix; do not
+copy chapter29's parser or construction machinery backward. Native fixtures
+must also respect the older chapters' 64-bit `int` ABI.
+
+The Phi factoring fix starts in chapter5: match `x*2` as `x+x` without expanding
+the graph. Chapter14 also recognizes `x<<1`; chapter19 and later use that shift
+as doubling's strength-reduced representation. Keep each snapshot's existing
+factoring guards, type checks, and dependency direction. The chapter5 README
+teaches the rule; chapter32 retains the investigation and measurements. No
+allocator scoring experiments were adopted or backported.
+
+Continue in `chapter32/` on branch `ch32`. Chapter 31 is complete as the
+graphics, games, and library snapshot; keep its compiler before the speedups.
+The chapter32 README teaches the current performance work: parallel test JVMs
+and lattice partitions, shallow isConstant/isFinal, log-10 verification, and
+narrow worklist notifications. It also records measurements and next targets.
+Each snapshot remains independently runnable. Retain native coverage and the
+existing Make/JUnit harness; use identity maps for Node bookkeeping.
+
+The copied local profiling scripts and evidence are under chapter32/build/test-profile,
+outside the tracked compiler. Full tests passed before the move at default and
+log-8 verification, with focused regressions at log 1. These are dated results.
+Read current Git state; the chapter split does not imply a commit or push.
+
+## Chapter 31: completed snapshot (2026-11-14 guidance, superseded by Chapter 32)
+
+Chapter 31 is complete; preserve it and the preceding chapter snapshots.
 There is no unfinished task from this session. Check Git status before editing:
 Cliff is actively refactoring Breakout and editing README/Canvas alongside us.
 Preserve those edits and let him do the game-method moves himself. No commit,
@@ -169,7 +209,7 @@ arbitrary TypePtr values at outside escapes.
 ## Chapter 29 parser snapshot (historical)
 
 Chapter 29 is **Tech Debt Cleanup**. Cliff approved keeping the parser split
-and moving it into that snapshot; current work belongs in Chapter 31. Chapter 28b
+and moving it into that snapshot; current work belongs in Chapter 32. Chapter 28b
 retains the original parser. The new `parser/` package follows the grammar;
 `Var` belongs there and `IterPeeps` belongs in `codegen/`.
 

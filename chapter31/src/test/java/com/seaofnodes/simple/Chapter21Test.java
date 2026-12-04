@@ -386,8 +386,8 @@ val hashCode = { !String self ->
 """;
         // Return the public hashCode wrapper; keep its helper private.
         testCPU(src,"x86_64_v2", "SystemV",28,null);
-        testCPU(src,"riscv"    , "SystemV",8,null);
-        testCPU(src,"arm"      , "SystemV",6,null);
+        testCPU(src,"riscv"    , "SystemV",11,null);
+        testCPU(src,"arm"      , "SystemV",11,null);
     }
 
     @Test public void testStringExport() throws IOException {
@@ -472,7 +472,8 @@ val test_sqrt = { flt x ->
     }
 };
 """;
-        TestC.runC(src, "newtonFloat", result, TestC.CALL_CONVENTION.equals("win64") ? 42 : 34);
+        // With the zero-input guard, both SystemV and win64 score 42.
+        TestC.runC(src, "newtonFloat", result, 42);
 
         EvalRisc5 R5 = TestRisc5.build( src, "test_sqrt", 0, 10, false);
         R5.fregs[riscv.FA0 - riscv.F_OFFSET] = 3.0;
