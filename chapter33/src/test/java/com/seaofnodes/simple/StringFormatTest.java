@@ -11,6 +11,10 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class StringFormatTest extends TestC {
+    @Test public void testSingleIntegerInterpolation() throws Exception {
+        runSYS("val main={ -> sys.io.p(\"%(7)\"); return 0; };","singleIntegerInterpolation","7",-1);
+    }
+
     // Share a few native programs, retaining a separately reported assertion
     // for each case. Blocks isolate locals; the delimiter preserves embedded
     // NULs and newlines in the expected output.

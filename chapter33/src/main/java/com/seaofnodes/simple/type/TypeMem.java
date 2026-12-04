@@ -185,6 +185,19 @@ public class TypeMem extends Type {
         return make(_alias,_t._upgradeType(TYPES),_one,_clz,_final,_escFs,_escAs);
     }
 
+    @Override public TypeMem upgradeType(HashMap<String,Type> TYPES) {
+        TypeMem mem = (TypeMem)super.upgradeType(TYPES);
+        Type t = mem._t;
+        // A final singleton slot may have been seeded while its referent was
+        // still open. Recompute its escapes after closure, when recursive
+        // types are interned and their cached alias/FIDX summaries are valid.
+        // Aggregate memory and mutable slots can also hold earlier escapes.
+        if( mem._one && mem._clz && mem._final && mem._alias!=1 && t.isConstant() && !opaque(t) )
+            return make(mem._alias,t,mem._one,mem._clz,mem._final,
+                        escapeFIDX(TypeSet.EMPTY,t),escapeAlias(TypeSet.EMPTY,t));
+        return mem;
+    }
+
     @Override int hash() { return 9876543 + _alias + _t.hashCode() + (_one ? 8196 : 0) + (_clz ? 4098 : 0) + (_final ? 16392 : 0) + _escFs.hashCode() + _escAs.hashCode(); }
 
     @Override boolean eq(Type t) {

@@ -1,11 +1,46 @@
 package com.seaofnodes.simple;
 
 import com.seaofnodes.simple.type.*;
+import java.util.HashMap;
 import org.junit.Assert;
 import org.junit.Test;
 import static org.junit.Assert.assertSame;
 
 public class TypeTest {
+
+    @Test public void testSingletonMemoryUpgradeEscapes() {
+        TypeStruct open = TypeStruct.open("class:UpgradeChild");
+        TypeMemPtr ptr = TypeMemPtr.make((byte)2,open,true);
+        TypeFunPtr callback = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOT,11);
+        TypeStruct child = open.add(Field.make("self",ptr,7,true))
+            .add(Field.make("callback",callback,8,true))
+            .add(Field.make("value",TypeInteger.BOT,9,false)).close();
+        HashMap<String,Type> types = new HashMap<>();
+        types.put(child._name,child);
+        TypeMem initial = TypeMem.make(6,ptr,true,true,true,TypeSet.FULL,TypeSet.FULL);
+        TypeMem upgraded = (TypeMem)initial.upgradeType(types);
+        assertSame(child,((TypeMemPtr)upgraded._t)._obj);
+        assertSame(TypeSet.of(11),upgraded._escFs);
+        assertSame(TypeSet.of(7).with(8).with(9),upgraded._escAs);
+        assertSame(upgraded,upgraded.upgradeType(types));
+
+        // Only a final singleton class slot can replace its old escape bound.
+        // Aggregate memory and mutable/non-class slots retain prior escapes.
+        for( TypeMem other : new TypeMem[]{
+                TypeMem.make(6,ptr,true,true,false,TypeSet.FULL,TypeSet.FULL),
+                TypeMem.make(6,ptr,true,false,true,TypeSet.FULL,TypeSet.FULL),
+                TypeMem.make(6,ptr,false,true,true,TypeSet.FULL,TypeSet.FULL),
+                TypeMem.make(1,ptr,true,true,true,TypeSet.FULL,TypeSet.FULL)} ) {
+            TypeMem kept = (TypeMem)other.upgradeType(types);
+            assertSame(TypeSet.FULL,kept._escFs);
+            assertSame(TypeSet.FULL,kept._escAs);
+        }
+        TypeStruct opaque = TypeStruct.forward("ExternalUpgradeChild");
+        types.put(opaque._name,opaque);
+        TypeMem external = TypeMem.make(6,TypeMemPtr.make((byte)2,opaque,true),
+            true,true,true,TypeSet.FULL,TypeSet.FULL);
+        assertSame(external,external.upgradeType(types));
+    }
 
     @Test public void testFinalPointerCycles() {
         TypeStruct cycle = TypeStruct.open("FinalPointerCycle");

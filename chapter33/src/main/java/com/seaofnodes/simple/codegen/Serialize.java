@@ -52,6 +52,12 @@ public class Serialize {
             code._serials.put(cu,serial);
             if( cu._fname.equals(code._srcName==null ? "Test" : code._srcName) ) code._serial=serial;
         }
+        // Saved bodies can still call these functions even if lowering later
+        // inlines their last local caller. Keep native entries for that saved
+        // interface, using the already analyzed parameter bounds.
+        for( FunNode fun : code._linker )
+            if( fun!=null && !fun.isDead() && fun.isFromSource() )
+                Unlink.retainEntry(code,fun);
     }
 
     private BAOS serialize(CodeGen code, CompUnit top) {

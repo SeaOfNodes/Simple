@@ -429,7 +429,11 @@ public class ClassInitDependenciesTest {
                     if( n instanceof CLInitNode init && init.fun()==fun && init.cu()==b ) {
                         touches[0]++;
                         TypeTuple state=(TypeTuple)init._type;
-                        assertSame(TypeMem.BOT,state._types[1]);
+                        // Initialization merges whole memory; its escape sets
+                        // can be sharper than the all-escaped MemBot bound.
+                        TypeMem memory=(TypeMem)state._types[1];
+                        assertEquals(1,memory._alias);
+                        assertSame(Type.BOTTOM,memory._t);
                         TypeMem flag=(TypeMem)state._types[2];
                         assertEquals(b._clz.field("$init")._alias,flag._alias);
                         assertSame(TypeInteger.TRUE,flag._t);

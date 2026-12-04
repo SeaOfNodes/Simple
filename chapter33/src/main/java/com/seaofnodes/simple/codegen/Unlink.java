@@ -1,11 +1,29 @@
 package com.seaofnodes.simple.codegen;
 
 import com.seaofnodes.simple.node.*;
+import com.seaofnodes.simple.type.*;
 import com.seaofnodes.simple.util.Ary;
 
 // Discard call-graph edges after LoopTree. Machine selection keeps only this
 // object's bodies; ideal evaluation keeps imports so their calls can execute.
 abstract class Unlink {
+    // A code-generation entry does not publish a function pointer or widen
+    // any parameter. It preserves an already checked callable implementation.
+    static void retainEntry(CodeGen code, FunNode fun) {
+        StartNode start = fun._compunit._start;
+        if( fun.nIns()>1 && fun.in(1)==start ) return;
+        code.add(fun).insertDef(1,start);
+        for( Node use : fun._outputs )
+            if( use instanceof ParmNode parm ) {
+                // Preserve the range, not a recursive widening iteration.
+                Type seed = parm._type instanceof TypeInteger ti ? ti.makeWide((byte)0) : parm._type;
+                code.add(parm).insertDef(1,ConstantNode.seed(seed).init());
+                code.addAll(parm._outputs);
+                parm.moveDepsToWorklist();
+            }
+        code.keepInCompUnit(fun);
+    }
+
     // Disconnect compiler-only interprocedural edges before scheduling. Keep
     // signatures in the linker; runtime calls resolve FIDXs, not graph edges.
     static Ary<FunNode> forEval(CodeGen code, StartNode start, StopNode stop) {

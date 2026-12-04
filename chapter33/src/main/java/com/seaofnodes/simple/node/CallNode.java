@@ -161,9 +161,11 @@ public class CallNode extends CFGNode {
                 // Walk the bits and link
                 for( int fidx = fidxs.next(0); fidx > 0; fidx = fidxs.next(fidx) ) {
                     FunNode fun = CodeGen.CODE.link(fidx);
+                    boolean restored = fun==null;
+                    if( fun==null && !CodeGen.CODE._midAssert ) fun = CodeGen.CODE.restoreFunction(fidx);
                     if( fun==null ) addDepForwards(CodeGen.CODE._start);
                     if( fun!=null && !addDep(fun)._folding && !linked(fun) )
-                        progress = link(fun);
+                        progress = link(fun,restored);
                 }
             }
         }
@@ -180,7 +182,8 @@ public class CallNode extends CFGNode {
     }
 
     // Link so this calls fun
-    public Node link( FunNode fun ) {
+    public Node link( FunNode fun ) { return link(fun,false); }
+    private Node link( FunNode fun, boolean restored ) {
         assert !linked(fun);
         CodeGen.CODE.add(fun).addDef(this);
         for( Node use : fun._outputs )
@@ -207,7 +210,7 @@ public class CallNode extends CFGNode {
         CodeGen code = CodeGen.CODE;
         if( code._phase.ordinal()>CodeGen.Phase.Opto.ordinal() &&
             code._phase.ordinal()<CodeGen.Phase.Lower.ordinal() ) {
-            boolean repair = !fun.compute().isa(fun._type) || !cend().compute().isa(cend()._type);
+            boolean repair = restored || !fun.compute().isa(fun._type) || !cend().compute().isa(cend()._type);
             for( Node use : fun._outputs )
                 if( use instanceof ParmNode && !use.compute().isa(use._type) ) repair = true;
             if( repair ) Iter.repair(code);

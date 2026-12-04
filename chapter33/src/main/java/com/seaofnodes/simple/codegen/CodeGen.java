@@ -362,16 +362,23 @@ public class CodeGen {
         return null;
     }
 
-    // An inline import can reveal a call to a private initializer whose
+    // An inline import can reveal a call to a private function whose
     // unused summary was deleted after SCCP. Recreate the wrapper from its
     // saved metadata; this is a direct call, not a function-pointer escape.
     public FunNode restoreClinit(CompUnit cu) {
-        if( cu==null || cu._obj==null ) return null;
+        return restoreSummary(cu,0);
+    }
+    public FunNode restoreFunction(int fidx) {
+        return restoreSummary(StaticData.owner(this,_fidxs.owner(fidx)),fidx);
+    }
+    private FunNode restoreSummary(CompUnit cu, int fidx) {
+        if( _phase.ordinal()<=Phase.Opto.ordinal() || cu==null || cu._src!=null || cu._obj==null ) return null;
         ElfReader elf = getElf(cu._obj);
-        if( elf._nodes!=null ) return null;
+        if( elf._nodes!=null || elf._functions==null ) return null;
         for( FunctionSummary summary : elf._functions )
-            if( summary.name().equals(TypeStruct.addClzPrefix(cu._cname)+".<clinit>") ) {
-                if( _stop._inputs.find(cu._stop)==-1 ) _stop.addDef(cu._stop);
+            if( fidx==0 ? summary.name().equals(TypeStruct.addClzPrefix(cu._cname)+".<clinit>")
+                        : summary.sig().fidx()==fidx ) {
+                if( _stop._inputs.find(cu._stop)==-1 ) add(_stop).addDef(cu._stop);
                 return summary.install(this,cu);
             }
         return null;

@@ -199,7 +199,9 @@ public class FunNode extends RegionNode {
         // - FIDX is not in the escape set
         // Concrete callers keep the body alive; FinalizeIR retains surviving
         // functions for emission without giving them unknown callers.
-        if( !isRoot() && in(1) instanceof StartCUNode start ) {
+        // After serialization this can be a native entry for saved callers.
+        if( !isRoot() && in(1) instanceof StartCUNode start &&
+            (CODE._phase==null || CODE._phase.ordinal()<CodeGen.Phase.Serialize.ordinal()) ) {
             boolean preOpto = CodeGen.CODE._phase == null ||
                 CodeGen.CODE._phase.ordinal() < CodeGen.Phase.Opto.ordinal();
             if( !preOpto && !start.escapedFIDX(_sig.fidx()) && _ret!=null ) {

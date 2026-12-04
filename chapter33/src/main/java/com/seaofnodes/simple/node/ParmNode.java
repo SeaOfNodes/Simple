@@ -87,7 +87,7 @@ public class ParmNode extends PhiNode {
                 Type arg = in(i)._type;
                 // The unknown-caller callback input is Start's memory
                 // projection, interpreted using this parameter's signature.
-                if( i==1 && r.in(i) instanceof StartNode && _idx>1 && arg instanceof TypeMem outside )
+                if( i==1 && r.in(i) instanceof StartNode && _declaredType instanceof TypeFunPtr && arg instanceof TypeMem outside )
                     arg = outside.outside(_declaredType);
                 t = t.meet(arg);
             }

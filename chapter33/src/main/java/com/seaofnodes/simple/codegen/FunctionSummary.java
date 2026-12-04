@@ -22,7 +22,7 @@ record FunctionSummary(TypeFunPtr sig, TypeTuple state, String name, int size, i
         Node value = new ProjNode(body,2,"value").init();
         ReturnNode ret = new ReturnNode(ctrl,memory,value,rpc,fun).init();
         fun.setRet(ret);
-        cu._stop.addDef(ret);
+        code.add(cu._stop).addDef(ret);
         code.link(fun);
         return fun;
     }
