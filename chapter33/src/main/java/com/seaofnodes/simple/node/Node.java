@@ -550,6 +550,7 @@ public abstract class Node extends BaseNode<Node> implements Cloneable {
      * <ul>
      * <li>If NO change is made, return {@code null}
      * <li>If ANY change is made, return not-null; this can be {@code this}
+     * <li>A rewrite which replaces its own uses may return a dead {@code this} to report progress.
      * <li>The returned Node does NOT call {@link #peephole} on itself; the {@link #peephole} call will recursively peephole it.
      * <li>Any NEW nodes that are not directly returned DO call {@link #peephole}.
      * </ul>
