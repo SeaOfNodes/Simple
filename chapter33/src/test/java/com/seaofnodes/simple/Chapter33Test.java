@@ -96,4 +96,56 @@ public class Chapter33Test {
             assertFalse("Expression lookahead created a type: "+name,name.endsWith(".foo"));
     }
 
+    @Test public void testRepeatedSignExtension() {
+        for( int bits : new int[]{8,16,32} ) {
+            int shift = 64-bits;
+            String source = "i"+bits+" x=arg; return (x<<"+shift+")>>"+shift+";";
+            for( long seed : new long[]{1,123,126,456} ) {
+                CodeGen code = new CodeGen(source,seed,true).driver(CodeGen.Phase.FinalizeIR);
+                Node result = code.expr();
+                assertTrue(code.print(),result instanceof SarNode);
+                assertTrue(code.print(),result.in(1) instanceof ShlNode);
+                assertTrue("Only the original narrowing remains: "+code.print(),
+                           result.in(1).in(1) instanceof ParmNode);
+                for( long arg : new long[]{0,1,-1,127,128,255,32767,32768,65535,
+                        2147483647L,2147483648L,4294967295L,Long.MIN_VALUE,Long.MAX_VALUE} )
+                    assertEquals(Long.toString((arg<<shift)>>shift),Eval2.eval(code,arg));
+            }
+        }
+    }
+
+    @Test public void testSignExtensionKeepsNecessaryShifts() {
+        String[] sources = {
+            "u32 x=arg; return (x<<32)>>32;",
+            "i32 x=arg; return (x<<32)>>33;",
+            "i32 x=arg; return (x<<33)>>32;"
+        };
+        for( int i=0; i<sources.length; i++ ) {
+            CodeGen code = new CodeGen(sources[i]).driver(CodeGen.Phase.FinalizeIR);
+            for( long arg : new long[]{0,1,-1,2147483647L,2147483648L,4294967295L,Long.MIN_VALUE,Long.MAX_VALUE} ) {
+                long x = (int)arg;
+                long expected = i==0 ? x : i==1 ? (x<<32)>>33 : (x<<33)>>32;
+                assertEquals(Long.toString(expected),Eval2.eval(code,arg));
+            }
+        }
+    }
+
+    @Test public void testNarrowLoadBranchPhi() {
+        String source="""
+            struct Box { int n; };
+            val box=new Box;
+            if( arg ) box.n=arg;
+            else box.n=2;
+            return box.n;
+            """;
+        for( long seed : new long[]{1,123,126,456} ) {
+            CodeGen code=new CodeGen(source,seed,true).driver(CodeGen.Phase.FinalizeIR);
+            Node result=code.expr();
+            assertTrue("No second narrowing around the merged i32 values: "+code.print(),result instanceof PhiNode);
+            assertTrue(result._type.isa(TypeInteger.I32));
+            for( long arg : new long[]{0,1,-1,2147483647L,2147483648L,-2147483649L,4294967296L,Long.MIN_VALUE,Long.MAX_VALUE} )
+                assertEquals(Integer.toString(arg==0 ? 2 : (int)arg),Eval2.eval(code,arg));
+        }
+    }
+
 }

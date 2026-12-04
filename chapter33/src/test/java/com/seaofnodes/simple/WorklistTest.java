@@ -7,6 +7,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class WorklistTest {
+    @Test public void testSignExtensionAfterInputNarrows() {
+        CodeGen code = new CodeGen("");
+        Node value = code.con(TypeInteger.BOT);
+        Node shift = code.con(32);
+        ShlNode shl = new ShlNode(null,value,shift).init();
+        SarNode sar = new SarNode(null,shl,shift).init();
+        sar.keep();
+        code._iter._work.clear();
+        assertNull(sar.idealize());
+        assertFalse(code._iter._work.on(sar));
+        value.setType(TypeInteger.I32);
+        assertTrue(code._iter._work.on(shl));
+        assertNotSame("Shl propagates the narrower signed range",shl._type,shl.compute());
+        shl.setType(shl.compute());
+        assertTrue("The narrowing must wake the outer extension",code._iter._work.on(sar));
+        assertSame(value,sar.idealize());
+        sar.unkeep();
+    }
+
     @Test public void testGuardMergeAfterPredicateRewrite() { guardMergeAfterPredicateRewrite(false); }
     @Test public void testGuardMergeAfterPredicateSubsume() { guardMergeAfterPredicateRewrite(true); }
 
