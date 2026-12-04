@@ -15,7 +15,7 @@ record FunctionSummary(TypeFunPtr sig, TypeTuple state, String name, int size, i
         ParmNode mem = new ParmNode("$mem",1,TypeMem.BOT,fun,cu._start.proj(1)).init();
         body.addDef(mem);
         for( int i = 0; i<sig.nargs(); i++ )
-            body.addDef(new ParmNode("arg"+i,i+2,sig.arg(i),fun,code.con(sig.arg(i))).init());
+            body.addDef(new ParmNode("arg"+i,i+2,sig.arg(i),fun,code.con(fun.defaultArg(i))).init());
         body.init();
         Node ctrl = new CProjNode(body,0,"ctrl").init();
         Node memory = new ProjNode(body,1,"mem").init();

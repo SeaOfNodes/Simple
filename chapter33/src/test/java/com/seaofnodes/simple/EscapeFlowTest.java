@@ -7,6 +7,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class EscapeFlowTest {
+    @Test public void testConstructorPrivateMemoryDefault() {
+        CodeGen code = new CodeGen("""
+            struct Box { int n; new Box = { int x -> n=x; }; };
+            return new Box(((arg<<32)>>32)).n;
+            """).parse();
+        int helpers=0;
+        for( FunNode fun : code._linker )
+            if( fun!=null && fun.sig().nargs()>1 && fun.sig().arg(1) instanceof TypeMem bound ) {
+                helpers++;
+                TypeMem initial=(TypeMem)fun.defaultArg(1);
+                assertTrue(initial._one);
+                assertSame(Type.BOTTOM,initial._t);
+                assertSame(TypeSet.EMPTY,initial._escFs);
+                assertSame(TypeSet.EMPTY,initial._escAs);
+                // This is a default, not a restriction on actual private memory.
+                assertSame(TypeSet.FULL,bound._escFs);
+                assertSame(TypeSet.FULL,bound._escAs);
+            }
+        assertTrue(helpers>0);
+        code.driver(CodeGen.Phase.TypeCheck);
+        assertEquals("42",Eval2.eval(code,42));
+    }
+
     @Test public void testSummaryCallDependencyDoesNotEscape() {
         CodeGen code = new CodeGen("return 0;").parse();
         code._phase = CodeGen.Phase.Opto;

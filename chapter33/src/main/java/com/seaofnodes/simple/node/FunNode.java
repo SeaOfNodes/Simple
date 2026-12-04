@@ -102,6 +102,10 @@ public class FunNode extends RegionNode {
     // uniform call syntax, including callbacks forwarded by another class.
     public Type defaultArg(int idx) {
         Type t = sig().arg(idx);
+        // Private construction memory starts without published identities.
+        // Keep the signature broad: real calls supply their actual memory.
+        if( t instanceof TypeMem mem && mem._one )
+            return mem.makeFrom(TypeSet.EMPTY,TypeSet.EMPTY);
         if( t instanceof TypeMemPtr ptr && ptr._partial &&
             !(idx==0 && sig().nargs()>1 && sig().arg(1) instanceof TypeMem) ) return ptr.partialBound();
         if( idx!=0 || t!=TypePtr.PTR ) return t;

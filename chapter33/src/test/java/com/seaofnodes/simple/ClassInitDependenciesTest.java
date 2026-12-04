@@ -8,6 +8,7 @@ import com.seaofnodes.simple.type.TypeFunPtr;
 import com.seaofnodes.simple.type.Field;
 import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.type.TypeMem;
+import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.type.TypeTuple;
 import com.seaofnodes.simple.util.Ary;
 import java.nio.file.Files;
@@ -547,6 +548,25 @@ public class ClassInitDependenciesTest {
         CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
             "Main","Spin.spin_noInline(); return 7;",123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
         assertNull(Eval2.eval(code,0,10));
+    }
+
+    @Test public void testImportedConstructorPrivateMemoryDefault() throws Exception {
+        Path dir=tempDir("constructor-default-");
+        object(dir,dir,"Library","struct Box_noInline { int n; new Box_noInline={int x -> n=x;}; };");
+        CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+            "Main","return new Library.Box_noInline(42).n;",123,true,TypeInteger.BOT).parse();
+        int helpers=0;
+        for( FunNode fun : code._linker )
+            if( fun!=null && fun.summary()!=null && fun.sig().nargs()>1 && fun.sig().arg(1) instanceof TypeMem ) {
+                helpers++;
+                TypeMem initial=(TypeMem)fun.parm(3).in(1)._type;
+                assertTrue(initial._one);
+                assertSame(TypeSet.EMPTY,initial._escFs);
+                assertSame(TypeSet.EMPTY,initial._escAs);
+            }
+        assertTrue(helpers>0);
+        code.driver(CodeGen.Phase.TypeCheck);
+        assertEquals("42",Eval2.eval(code,0));
     }
 
     @Test public void testImportedPrivateInitializerCycle() throws Exception {
