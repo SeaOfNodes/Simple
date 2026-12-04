@@ -1,10 +1,11 @@
 package com.seaofnodes.simple.codegen;
 
 import com.seaofnodes.simple.util.*;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import java.util.HashMap;
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.IdentityHashMap;
 
 
 // This utility 2-way maps some *global* program feature to a local dense
@@ -29,16 +30,24 @@ public class GlobalBits {
     // Local dense index
     private int _local;
 
-    // Identities not owned by this compilation. Reserved bits are not foreign.
-    public int[] foreign() {
-        int[] foreign = XInt.alloc((_local>>>5)+2);
-        Arrays.fill(foreign,1,foreign.length,-1);
-        for( int i = 0; i<_local; i++ ) {
+    // Ownership is assigned once, when an identity first enters this compilation.
+    // Growing this mask never changes the interpretation of an existing bit.
+    private int[] _external = TypeSet.NO_EXTERNAL;
+    private final IdentityHashMap<GlobalBits,int[]> _imports = new IdentityHashMap<>();
+    public int[] externalMask() { return _external; }
+    public int size() { return _local; }
+    public TypeSet foreign() {
+        TypeSet set = TypeSet.EXTERNAL;
+        for( int i=RESERVED; i<_local; i++ ) {
             String owner = _local2Clz.at(i);
-            if( owner==null || !owner.startsWith("C:") )
-                foreign[(i>>>5)+1] &= ~(1<<i);
+            if( owner==null || !owner.startsWith("C:") ) set = set.without(i,_external);
         }
-        return XInt.intern(foreign);
+        return set;
+    }
+    private void external(int id) {
+        if( (id>>>5)>=_external.length )
+            _external = Arrays.copyOf(_external,(id>>>5)+1);
+        _external[id>>>5] |= 1<<id;
     }
 
     GlobalBits() {
@@ -80,12 +89,13 @@ public class GlobalBits {
             return xs[order];
         int local = _local++;
         bind(local,clz,order);
+        if( clz!=null && clz.startsWith("C:") ) external(local);
         return local;        // The dense local index
     }
 
     // Bind a specific dense local index to {clz,order}.  Used by both fresh
     // allocation and deserialization, where local indexes must not compact
-    // across holes because XInt bitsets are serialized against this space.
+    // across holes because TypeSet bits are serialized against this space.
     private void bind( int local, String clz, int order ) {
         if( _local <= local )
             _local = local+1;
@@ -120,24 +130,35 @@ public class GlobalBits {
     public int next( int old ) { return next(_local2Clz.at(old));  }
 
     // Map a file-local dense index to this compilation unit's local dense index.
-    public int map( GlobalBits fileBits, int fileLocal ) {
-        if( fileLocal >= fileBits._local2Clz.size() )
-            throw new ArrayIndexOutOfBoundsException(""+fileLocal+" >= "+fileBits._local2Clz.size());
-        return findOrNext(fileBits._local2Clz.at(fileLocal), fileBits._local2Order.at(fileLocal));
+    public int map(GlobalBits fileBits, int fileLocal) {
+        return importMap(fileBits)[fileLocal];
     }
 
-    // Install the file's identity universe and return destination-only bits.
-    // A remote infinite tail denotes unknown identities, not local identities
-    // absent from the file. Shared global identities keep their remote membership.
-    public int[] importExclusions(GlobalBits fileBits) {
-        int limit = _local;
-        int[] missing = XInt.alloc((limit>>>5)+2);
-        for( int i=RESERVED; i<limit; i++ ) missing[(i>>>5)+1] |= 1<<i;
-        for( int i=RESERVED; i<fileBits._local; i++ ) {
-            int mapped = map(fileBits,i);
-            if( mapped<limit ) missing[(mapped>>>5)+1] &= ~(1<<mapped);
+    // Import all known identities once, retaining existing global identities.
+    // Anonymous inline holes still get distinct IDs: a set's remapping is injective.
+    public int[] importMap(GlobalBits fileBits) {
+        int[] ids = _imports.get(fileBits);
+        if( ids!=null ) return ids;
+        ids = new int[fileBits._local];
+        for( int i=0; i<ids.length; i++ ) {
+            String clz = fileBits._local2Clz.at(i);
+            int order = fileBits._local2Order.at(i);
+            int prior = _local;
+            int id = i<RESERVED ? i : clz==null && order==0 ? nextInline() : findOrNext(clz,order);
+            if( id>=prior ) external(id);
+            ids[i] = id;
         }
-        return XInt.intern(missing);
+        _imports.put(fileBits,ids);
+        return ids;
+    }
+
+    public TypeSet importSet(GlobalBits fileBits, TypeSet set, boolean bound) {
+        int[] ids = importMap(fileBits);
+        // Saved facts cannot admit new private locals. A declaration still
+        // accepts caller-supplied values. Known memberships survive either view.
+        return set.rebase(ids,fileBits._external,_external,
+                          bound && set.localDefault(),
+                          bound ? set.externalDefault() : set.localDefault() || set.externalDefault());
     }
 
     // Map a global {clz,order} to a local one; keep any existing mapping or
@@ -170,6 +191,7 @@ public class GlobalBits {
             String clz = _local2Clz.at(i);
             baos.packed2(clz==null ? 0 : strs.get(clz));
             baos.packed2( _local2Order.at(i) );
+            baos.packed1((_external.length>(i>>>5) && (_external[i>>>5] & (1<<i))!=0) ? 1 : 0);
         }
     }
 
@@ -188,6 +210,7 @@ public class GlobalBits {
             if( clz.isEmpty() ) clz = null;
             int order = bais.packed2();
             gb.bind(i,clz,order);
+            if( bais.packed1()!=0 ) gb.external(i);
         }
         return gb;
     }

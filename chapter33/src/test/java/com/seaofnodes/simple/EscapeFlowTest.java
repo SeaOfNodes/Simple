@@ -18,7 +18,7 @@ public class EscapeFlowTest {
                 int hidden=named(code,"_hidden_noInline").sig().fidx();
                 code.driver(CodeGen.Phase.TypeCheck);
                 TypeMem outside=((TypeTuple)code._start._type).mem();
-                assertFalse(XInt.bit(outside._escFs,hidden));
+                assertFalse(outside._escFs.contains(hidden,CodeGen.fidxMask()));
                 assertEquals("0",Eval2.eval(code,0));
                 assertEquals("4",Eval2.eval(code,4));
             }
@@ -33,7 +33,7 @@ public class EscapeFlowTest {
         FunNode callback=named(code,"_callback_noInline");
         int fidx=callback.sig().fidx();
         code.driver(CodeGen.Phase.TypeCheck);
-        assertTrue(XInt.bit(((TypeTuple)code._start._type).mem()._escFs,fidx));
+        assertTrue((((TypeTuple)code._start._type).mem()._escFs).contains(fidx,CodeGen.fidxMask()));
         assertFalse(callback.isDead());
         assertTrue(callback.unknownCallers());
     }
@@ -47,8 +47,8 @@ public class EscapeFlowTest {
                 return wrap;
                 """,seed,true).driver(CodeGen.Phase.TypeCheck);
             TypeMem outside = ((TypeTuple)code._start._type).mem();
-            assertTrue(XInt.isHigh(outside._escFs));
-            assertNotSame(XInt.FULL,outside._escFs);
+            assertTrue(!outside._escFs.isFinite());
+            assertNotSame(TypeSet.FULL,outside._escFs);
             for( FunNode fun : code._linker )
                 if( fun!=null && fun._name!=null && fun._name.contains("_A.") )
                     assertFalse(fun._name,fun.unknownCallers());
@@ -72,7 +72,7 @@ public class EscapeFlowTest {
         ParmNode callback = apply.parm(3);
         assertTrue(callback.in(1) instanceof ProjNode);
         TypeFunPtr type = (TypeFunPtr)callback._type;
-        assertTrue(XInt.isHigh(type.fidxs()));
+        assertTrue(!type.fidxs().isFinite());
         assertSame(TypeInteger.I32,apply.ret().expr()._type);
         // Only <clinit> and apply escape; forwarding #self must not expose _hidden.
         assertEquals("Stop[ return { apply_noInline}; return #2; ]",code.print());
@@ -86,7 +86,7 @@ public class EscapeFlowTest {
             """).driver(CodeGen.Phase.TypeCheck);
         FunNode callback = named(code,"_callback_noInline");
         assertTrue(callback.unknownCallers());
-        assertTrue(XInt.bit(((TypeTuple)code._start._type).mem()._escFs,callback.sig().fidx()));
+        assertTrue((((TypeTuple)code._start._type).mem()._escFs).contains(callback.sig().fidx(),CodeGen.fidxMask()));
     }
 
     // Call remains CONTROL. Changing only the outside set must wake CallEnd
@@ -100,17 +100,17 @@ public class EscapeFlowTest {
         CallNode call = new CallNode(null,ConstantNode.raw(Type.CONTROL),
             ConstantNode.raw(TypeMem.START),ConstantNode.raw(factory)).init();
         CallEndNode end = new CallEndNode(call,TypeRPC.BOT);
-        int[] foreign = XInt.dual(XInt.make(7));
-        code._start._type = TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(foreign,XInt.EMPTY),TypeInteger.BOT);
+        TypeSet foreign = TypeSet.of(7).dual();
+        code._start._type = TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(foreign,TypeSet.EMPTY),TypeInteger.BOT);
         TypeTuple before = (TypeTuple)end.compute();
-        assertFalse(XInt.bit(((TypeFunPtr)before.ret()).fidxs(),7));
+        assertFalse((((TypeFunPtr)before.ret()).fidxs()).contains(7,CodeGen.fidxMask()));
         boolean depends = false;
         for( int i = 0; i<code._start.nDeps(); i++ ) depends |= code._start.dep(i)==end;
         assertTrue(depends);
-        code._start._type = TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(XInt.FULL,XInt.EMPTY),TypeInteger.BOT);
+        code._start._type = TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(TypeSet.FULL,TypeSet.EMPTY),TypeInteger.BOT);
         TypeTuple after = (TypeTuple)end.compute();
         assertTrue(before.isa(after));
-        assertTrue(XInt.bit(((TypeFunPtr)after.ret()).fidxs(),7));
+        assertTrue((((TypeFunPtr)after.ret()).fidxs()).contains(7,CodeGen.fidxMask()));
     }
 
     // Ordinary arguments do not read Start, but a later opaque argument must
@@ -126,22 +126,22 @@ public class EscapeFlowTest {
         SummaryNode observer = new SummaryNode(state,new int[0],ctrl,mem).init();
         summary.exposed(observer);
         code._iter._work.clear();
-        code._start.setType(TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(XInt.make(XInt.make(7),8),XInt.EMPTY),TypeInteger.BOT));
+        code._start.setType(TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(TypeSet.of(7).with(8,CodeGen.fidxMask()),TypeSet.EMPTY),TypeInteger.BOT));
         assertFalse(code._iter._work.on(summary));
         assertFalse(code._iter._work.on(observer));
 
         arg.setType(TypeMemPtr.makeNullable(TypeStruct.forward("OpaqueSummary")));
         assertTrue(code._iter._work.on(summary));
         assertTrue(code._iter._work.on(observer));
-        assertTrue(XInt.bit(((TypeTuple)summary.compute()).mem()._escFs,7));
-        assertTrue(XInt.bit(summary.exposed(observer)._escFs,7));
+        assertTrue((((TypeTuple)summary.compute()).mem()._escFs).contains(7,CodeGen.fidxMask()));
+        assertTrue((summary.exposed(observer)._escFs).contains(7,CodeGen.fidxMask()));
         code._iter._work.clear();
-        code._start.setType(TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(XInt.make(8),XInt.EMPTY),TypeInteger.BOT));
+        code._start.setType(TypeTuple.make(Type.CONTROL,TypeMem.START.makeFrom(TypeSet.of(8),TypeSet.EMPTY),TypeInteger.BOT));
         assertTrue(code._iter._work.on(summary));
         assertTrue(code._iter._work.on(observer));
-        assertTrue(XInt.bit(((TypeTuple)summary.compute()).mem()._escFs,8));
-        assertTrue(XInt.bit(summary.exposed(observer)._escFs,8));
-        assertFalse(XInt.bit(summary.exposed(observer)._escFs,7));
+        assertTrue((((TypeTuple)summary.compute()).mem()._escFs).contains(8,CodeGen.fidxMask()));
+        assertTrue((summary.exposed(observer)._escFs).contains(8,CodeGen.fidxMask()));
+        assertFalse((summary.exposed(observer)._escFs).contains(7,CodeGen.fidxMask()));
     }
 
     // Public construction exposes the allocator; private-memory helpers
@@ -152,17 +152,17 @@ public class EscapeFlowTest {
             return new Box(((arg<<32)>>32)).n;
             """).parse();
         FunNode allocator = named(code,"Test.Box.<new>");
-        int[] helpers = XInt.EMPTY;
+        TypeSet helpers = TypeSet.EMPTY;
         for( FunNode fun : code._linker )
             if( fun!=null && fun.sig().ret() instanceof TypeMem )
-                helpers = XInt.make(helpers,fun.sig().fidx());
-        assertNotSame(XInt.EMPTY,helpers);
+                helpers = helpers.with(fun.sig().fidx(),CodeGen.fidxMask());
+        assertNotSame(TypeSet.EMPTY,helpers);
         code.driver(CodeGen.Phase.TypeCheck);
         TypeMem outside = ((TypeTuple)code._start._type).mem();
         assertTrue(allocator.unknownCallers());
-        assertTrue(XInt.bit(outside._escFs,allocator.sig().fidx()));
-        for( int fidx = XInt.next(helpers,0); fidx>=0; fidx = XInt.next(helpers,fidx) )
-            assertFalse(XInt.bit(outside._escFs,fidx));
+        assertTrue(outside._escFs.contains(allocator.sig().fidx(),CodeGen.fidxMask()));
+        for( int fidx = helpers.next(0); fidx>=0; fidx = helpers.next(fidx) )
+            assertFalse(outside._escFs.contains(fidx,CodeGen.fidxMask()));
         assertEquals("42",Eval2.eval(code,42));
     }
 

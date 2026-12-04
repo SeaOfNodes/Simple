@@ -37,8 +37,8 @@ public class SummaryNode extends CFGNode implements MultiNode {
         // A remote unknown callback can also be one this caller supplied.
         // Import rebasing excludes local IDs initially; ordinary escape flow
         // adds the accessible ones back, without admitting private locals.
-        if( result instanceof TypeFunPtr fp && XInt.isHigh(fp._fidxs) )
-            result = fp.makeFrom(XInt.meet(fp._fidxs,mem._escFs));
+        if( result instanceof TypeFunPtr fp && !fp._fidxs.isFinite() )
+            result = fp.makeFrom(fp._fidxs.meet(mem._escFs,CodeGen.fidxMask()));
         return TypeTuple.make(_state.ctl(),mem,result);
     }
     @Override public Node idealize() { return null; }

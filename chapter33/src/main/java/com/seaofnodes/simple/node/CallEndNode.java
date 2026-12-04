@@ -94,7 +94,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
         // The outside continuation reads Start directly: Call can remain
         // CONTROL while its possible returned identities change.
-        if( XInt.isHigh(tfp.fidxs()) ) {
+        if( !tfp.fidxs().isFinite() ) {
             TypeMem outside = CodeGen.CODE._start.outside(this).escapes(call.exposed(this));
             TypeTuple state = TypeTuple.make(Type.CONTROL,outside,outside.outside(tfp.ret()));
             for( int i = 1; i<nIns(); i++ )
@@ -104,7 +104,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
         // Check for making a "C" call
         int externs = 0;
-        for( int fidx = XInt.next(tfp.fidxs(),0); fidx >= 0; fidx = XInt.next(tfp.fidxs(),fidx) )
+        for( int fidx = tfp.fidxs().next(0); fidx >= 0; fidx = tfp.fidxs().next(fidx) )
             if( CodeGen.CODE.externFunc(fidx)!=null ) externs++;
         if( externs!=0 ) {
             // C calls have no Return edges. Simple calls have an extra self

@@ -14,7 +14,7 @@ public class ImportTestSupport {
         // Cross word boundaries, including bit 31 and bit 63.
         for( int i=0; i<65; i++ ) local.next("Client");
         int localShared = local.next("Shared");
-        int[] cofinite = XInt.dual(XInt.make(excluded));
+        TypeSet cofinite = TypeSet.of(excluded).dual();
         TypeFunPtr callback = TypeFunPtr.make(false,TypeFunPtr.TEMPTY,TypeInteger.BOT);
         TypeFunPtr value = TypeFunPtr.make((byte)2,true,new Type[]{callback},TypeInteger.BOT,cofinite);
         TypeTuple root = TypeTuple.make(TypeMem.START.makeFrom(cofinite,cofinite),TypeMem.BOT,
@@ -28,22 +28,25 @@ public class ImportTestSupport {
         TypeRPC rpc = (TypeRPC)copy._types[3];
         int mappedExcluded=local.map(file,excluded), mappedIncluded=local.map(file,included);
         assertEquals(localShared,local.map(file,shared));
-        for( int[] bits : new int[][]{mem._escFs,mem._escAs,all._escFs,all._escAs,fun._fidxs,rpc._rpcs} ) {
-            for( int i=2; i<localShared; i++ ) assertFalse("Local bit "+i,XInt.bit(bits,i));
-            assertTrue(XInt.bit(bits,mappedIncluded));
-            assertTrue(XInt.bit(bits,localShared));
-            assertTrue("Unknown remote tail remains infinite",XInt.bit(bits,10000));
+        for( TypeSet bits : new TypeSet[]{mem._escFs,mem._escAs,all._escFs,all._escAs,fun._fidxs,rpc._rpcs} ) {
+            for( int i=2; i<localShared; i++ ) assertFalse("Local bit "+i,bits.contains(i,local.externalMask()));
+            assertTrue(bits.contains(mappedIncluded,local.externalMask()));
+            assertTrue(bits.contains(localShared,local.externalMask()));
+            assertTrue("Unknown remote tail remains infinite",bits.contains(10000,true));
+            assertFalse("Future private locals remain excluded",bits.contains(10000,false));
+            int later = local.next("LaterClient");
+            assertFalse(bits.contains(later,local.externalMask()));
         }
-        assertFalse(XInt.bit(mem._escFs,mappedExcluded));
-        assertFalse(XInt.bit(mem._escAs,mappedExcluded));
-        assertFalse(XInt.bit(fun._fidxs,mappedExcluded));
+        assertFalse(mem._escFs.contains(mappedExcluded,local.externalMask()));
+        assertFalse(mem._escAs.contains(mappedExcluded,local.externalMask()));
+        assertFalse(fun._fidxs.contains(mappedExcluded,local.externalMask()));
         assertEquals(mappedIncluded,((TypeRPC)copy._types[4]).rpc());
         assertSame("Declarations remain universal",TypeMem.BOT,bounds._types[1]);
         assertSame(TypeRPC.BOT,bounds._types[3]);
-        assertSame(XInt.FULL,((TypeFunPtr)fun.arg(0))._fidxs);
-        assertSame("Decoding ALL never mutates the canonical RPC",XInt.FULL,TypeRPC.BOT._rpcs);
+        assertSame(TypeSet.FULL,((TypeFunPtr)fun.arg(0))._fidxs);
+        assertSame("Decoding ALL never mutates the canonical RPC",TypeSet.FULL,TypeRPC.BOT._rpcs);
         for( int i=0; i<GlobalBits.RESERVED; i++ )
-            assertEquals(XInt.bit(cofinite,i),XInt.bit(mem._escFs,i));
+            assertEquals(cofinite.contains(i,local.externalMask()),mem._escFs.contains(i,local.externalMask()));
 
         // A re-export must preserve previous exclusions and narrow its new
         // receiving universe too, including generic cofinite RPC encoding.
@@ -51,10 +54,10 @@ public class ImportTestSupport {
         int newer = next.next("NextClient");
         TypeTuple again = (TypeTuple)unpack(copy,local,next).values()[0];
         TypeRPC againRPC = (TypeRPC)again._types[3];
-        assertFalse(XInt.bit(againRPC._rpcs,newer));
-        assertFalse(XInt.bit(againRPC._rpcs,next.map(local,2)));
-        assertTrue(XInt.bit(againRPC._rpcs,next.map(local,mappedIncluded)));
-        assertSame(XInt.FULL,TypeRPC.BOT._rpcs);
+        assertFalse(againRPC._rpcs.contains(newer,next.externalMask()));
+        assertFalse(againRPC._rpcs.contains(next.map(local,2),next.externalMask()));
+        assertTrue(againRPC._rpcs.contains(next.map(local,mappedIncluded),next.externalMask()));
+        assertSame(TypeSet.FULL,TypeRPC.BOT._rpcs);
     }
 
     private static Type.ImportedTypes unpack(Type root, GlobalBits file, GlobalBits local) {
@@ -65,10 +68,16 @@ public class ImportTestSupport {
         for( var entry : ids.entrySet() ) types[entry.getValue()] = entry.getKey();
         BAOS out = new BAOS();
         HashMap<String,Integer> strings = new HashMap<>();
+        strings.put("",0);
+        file.gather(strings);
+        String[] strs = new String[strings.size()];
+        for( var entry : strings.entrySet() ) strs[entry.getValue()] = entry.getKey();
+        file.packed(out,strings);
         for( Type t : types ) t.packed(out,strings);
         for( Type t : types )
             for( int i=0; i<t.nkids(); i++ ) out.packed4(ids.get(t.at(i)));
-        return Type.packed(new BAOS(out.toByteArray()),new String[]{""},types.length,
-                           file,local,file,local,file,local);
+        BAOS in = new BAOS(out.toByteArray());
+        GlobalBits saved = GlobalBits.packed(in,strs);
+        return Type.packed(in,strs,types.length,saved,local,saved,local,saved,local);
     }
 }

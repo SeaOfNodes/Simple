@@ -241,6 +241,11 @@ public class LoadNode extends MemOpNode {
                     Node p = ptr instanceof PhiNode pp && pp.region()==memphi.region() ? pp.in(i) : ptr;
                     phi.addDef(load(memphi.in(i),p,stop,phi));
                 }
+                // Establish a branch Phi's range before a Convert can lower
+                // its provisional i64 type into redundant shifts. Loop Phis
+                // retain the pessimistic seed for cyclic values and widening.
+                //if( _type instanceof TypeInteger && !(memphi.region() instanceof LoopNode) )
+                //    phi.setType(phi.compute());
                 CodeGen.CODE.add(phi.unkeep());
                 return _type instanceof TypeInteger ? new ConvertNode(declaredType(),phi) : phi;
             }

@@ -108,7 +108,7 @@ public class CompUnit {
         if( obj==null || !obj.isFile() ) return false;
         if( !visit.add(obj.getAbsoluteFile()) ) return true;
         ElfReader elf = CODE.getElf(obj);
-        if( elf==null ) return false;
+        if( elf==null || !Serialize.currentFormat(elf) ) return false;
         elf.loadPublicSymbols();
         if( elf._units==null ) return false;
         long time = obj.lastModified();

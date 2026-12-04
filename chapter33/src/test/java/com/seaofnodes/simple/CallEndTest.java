@@ -56,10 +56,10 @@ public class CallEndTest {
             ret._type = TypeTuple.make(Type.CONTROL,TypeMem.START,broad);
             TypeTuple unknownStop = stop.compute();
             TypeMem unknownGlobal = global.compute();
-            assertSame(XInt.FULL,((TypeMem)unknownStop.mem())._escFs);
-            assertSame(XInt.FULL,((TypeMem)unknownStop.mem())._escAs);
-            assertSame(XInt.FULL,unknownGlobal._escFs);
-            assertSame(XInt.FULL,unknownGlobal._escAs);
+            assertSame(TypeSet.FULL,((TypeMem)unknownStop.mem())._escFs);
+            assertSame(TypeSet.FULL,((TypeMem)unknownStop.mem())._escAs);
+            assertSame(TypeSet.FULL,unknownGlobal._escFs);
+            assertSame(TypeSet.FULL,unknownGlobal._escAs);
             for( Type precise : new Type[]{object,callback} ) {
                 assertTrue(precise.isa(broad));
                 value._type = precise;

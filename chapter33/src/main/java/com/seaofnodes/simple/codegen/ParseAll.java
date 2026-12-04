@@ -103,9 +103,8 @@ public abstract class ParseAll {
                 parseOne( code, cu ); // Parse
         }
 
-        // All source units have now allocated their aliases, FIDXs and RPCs.
-        // Only now import type tables and summaries, so a remote cofinite set
-        // can exclude identities which belong solely to this compilation.
+        // Types may already have loaded during parsing. Install the summaries
+        // after all compilation units and their dependencies have been found.
         for( CompUnit cu : NEEDS_LOAD )
             loadSummaries(code,cu);
 
@@ -439,8 +438,8 @@ public abstract class ParseAll {
         } catch( IOException ioe ) {
             throw new RuntimeException(ioe);
         }
-        // Discover names during parsing; leave types and summaries on NEEDS_LOAD.
-        // Reading them here would precede later local declarations.
+        ElfReader typedElf = code.getElf(cunit._obj);
+        if( typedElf != null ) typedElf.loadPublicTypes(code);
         TypeStruct clz = (TypeStruct)Parser.TYPES.get(clzName);
         if( clz == null )
             Parser.TYPES.put(clzName,clz = TypeStruct.make(clzName,true));

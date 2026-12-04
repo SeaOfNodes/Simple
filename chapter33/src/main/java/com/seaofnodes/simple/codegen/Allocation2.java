@@ -382,7 +382,7 @@ public final class Allocation2 {
         if( !(call.fptr()._type instanceof TypeFunPtr fp) )
             throw Utils.TODO("why weak tfp");
         // Calls unknown functions?
-        int firstArg = XInt.isHigh(fp.fidxs()) ? 2 : 0;
+        int firstArg = !fp.fidxs().isFinite() ? 2 : 0;
 
         if( !(cend._type instanceof TypeTuple state) )
             throw Utils.TODO("why weak return");
@@ -392,7 +392,8 @@ public final class Allocation2 {
         Points p = reference(result) ? points(cend) : null;
         boolean progress = false;
         // Walk target functions
-        for( int fidx = XInt.next(fp.fidxs(),0); fidx>=0; fidx = XInt.next(fp.fidxs(),fidx) ) {
+        for( int fidx = fp.fidxs().nextKnown(0,_code._fidxs.size(),CodeGen.fidxMask()); fidx>=0;
+             fidx = fp.fidxs().nextKnown(fidx,_code._fidxs.size(),CodeGen.fidxMask()) ) {
             FunNode fun = _code.link(fidx);
             if( fun==null || fun._extern || fun.summary() !=null ) {
                 int x = SummaryNode.firstArgument(fun);

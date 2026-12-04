@@ -100,7 +100,7 @@ provides the standard terminology.
 
 FunctionSummary is metadata for an unloaded SummaryNode: signature, optimized
 return state, name, size, and class-initialization dependencies. Serialized format
-10 (`C0DA`) contains no allocation destinations, consume contracts, or separate
+11 (`C0DB`) contains no allocation destinations, consume contracts, or separate
 function-write analysis. A body loads when needed for inlining or evaluation.
 
 An internal call does not publish its callee's FIDX. Class-init dependency edges
@@ -117,17 +117,23 @@ outside writes, raw addresses, and intrinsic calls need explicit treatment.
 The current implementation and regression tests expose these gaps. Neither an
 unknown result nor a low incoming-edge count permits a lifetime decision.
 
-Parsing discovers external names and dependencies without reading their type
-tables. All queued source units finish parsing before imported types and summaries
-are installed. This establishes the local FIDX, alias and RPC identities before
-renaming any imported sets. Function bodies still load on demand.
+Parsing and loading precompiled type tables may interleave. Function bodies
+still load on demand. FIDX, alias and RPC sets use an interned `TypeSet`: two
+default membership bits (local and external), plus finite XOR exceptions.
+Meet is union and dual complements both defaults while retaining the exceptions.
+Each namespace's `GlobalBits` assigns ownership when an identity first appears;
+adding an identity never changes the ownership of an existing one. The sets
+carry no additional namespace marker. Their free lists and intern table reset
+with the compilation's Types.
 
-For an imported cofinite set, map its finite exclusions by global identity, then
-also exclude receiving identities absent from the file's identity table. Shared
-identities keep their original membership; reserved bits keep their meaning;
-the unknown tail stays infinite. Finite sets only map their members. Mapping the
-whole identity table first prevents a shared identity from being mistaken for a
-new local one. Explicit caller escape flow can subsequently admit local IDs.
+Imports map the file's known identities by global name and order, preserving
+their membership and any identities already known locally. New imported
+identities are external. Saved facts use an empty local default and retain an
+external unknown tail, so a private local declared after an import stays absent
+without revisiting previously imported types. Explicit caller escape flow can
+subsequently admit it. The object format stores both the set defaults and the
+file's ownership masks, which are needed to interpret exceptions on re-export.
+Anonymous inline identities receive distinct destinations as well.
 
 Declaration bounds and saved analysis facts need distinct imported views. A
 callback parameter's `ALL` accepts future caller callbacks; a saved escape set's
@@ -138,7 +144,7 @@ results additionally admit functions exposed by the current caller, so returning
 a supplied callback remains possible. This is conservative; it is not a relational
 argument-to-result summary.
 
-Deferring declarations also requires unresolved field accesses to use bulk
+Unresolved declarations still require field accesses to use bulk
 memory until the real alias is known. An inferred field whose declaration stays
 broad uses the declaration's full-width slot. Implicit conditional zero waits
 for its result family when parsing cannot yet distinguish numeric zero from null.

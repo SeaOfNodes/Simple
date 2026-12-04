@@ -20,13 +20,13 @@ public class Chapter33Test {
         FunNode fun = new FunNode(null,sig,"summaryOwner",code.compunit(),code._start);
         fun._type = Type.CONTROL;
         TypeTuple state = TypeTuple.make(Type.CONTROL,
-            TypeMem.START.makeFrom(XInt.make(9),XInt.EMPTY),TypeInteger.BOT);
+            TypeMem.START.makeFrom(TypeSet.of(9),TypeSet.EMPTY),TypeInteger.BOT);
         SummaryNode summary = new SummaryNode(state,new int[]{7},fun,code.con(TypeMem.START)).init();
         code.link(fun);
         assertSame(summary,fun.summary());
         TypeMem exposed = new GlobalEscapeNode().compute();
-        assertTrue("Published function pointers escape",XInt.bit(exposed._escFs,9));
-        assertFalse("Internal call dependencies do not escape",XInt.bit(exposed._escFs,7));
+        assertTrue("Published function pointers escape",exposed._escFs.contains(9,CodeGen.fidxMask()));
+        assertFalse("Internal call dependencies do not escape",exposed._escFs.contains(7,CodeGen.fidxMask()));
     }
 
     @Test public void testPrivateMemoryDefaultDoesNotEscape() {
@@ -41,11 +41,11 @@ public class Chapter33Test {
                 TypeMem def = (TypeMem)fun.defaultArg(1);
                 assertTrue(def._one);
                 assertSame(Type.BOTTOM,def._t);
-                assertSame(XInt.EMPTY,def._escFs);
-                assertSame(XInt.EMPTY,def._escAs);
+                assertSame(TypeSet.EMPTY,def._escFs);
+                assertSame(TypeSet.EMPTY,def._escAs);
                 assertTrue("Actual initialized memory must still fit the signature",bound._one);
-                assertSame(XInt.FULL,bound._escFs);
-                assertSame(XInt.FULL,bound._escAs);
+                assertSame(TypeSet.FULL,bound._escFs);
+                assertSame(TypeSet.FULL,bound._escAs);
             }
         assertTrue(helpers>0);
         code.driver(CodeGen.Phase.TypeCheck);
@@ -460,7 +460,7 @@ public class Chapter33Test {
         ImportTestSupport.checkUniverses();
     }
 
-    @Test public void testLateImportReturnedCallback() throws Exception {
+    @Test public void testInterleavedImportReturnedCallback() throws Exception {
         Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs")),"late-callback-");
         new CodeGen(null,lib.toString(),null,"Relay","val relay_noInline={{i64->i64} f -> f;}; return 0;",
             123,true,TypeInteger.BOT).driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
@@ -478,8 +478,8 @@ public class Chapter33Test {
         }
         assertNotNull(sent); assertNotNull(hidden); assertNotNull(relay);
         TypeFunPtr result=(TypeFunPtr)((TypeTuple)relay.summary()._type).ret();
-        assertTrue(XInt.bit(result._fidxs,sent.sig().fidx()));
-        assertFalse(XInt.bit(result._fidxs,hidden.sig().fidx()));
+        assertTrue(result._fidxs.contains(sent.sig().fidx(),CodeGen.fidxMask()));
+        assertFalse(result._fidxs.contains(hidden.sig().fidx(),CodeGen.fidxMask()));
         assertFalse(hidden.unknownCallers());
     }
 
@@ -497,7 +497,7 @@ public class Chapter33Test {
         }
     }
 
-    @Test public void testLateImportPrivateFunctions() throws Exception {
+    @Test public void testInterleavedImportPrivateFunctions() throws Exception {
         Path root=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs")),"late-import-");
         Path src=Files.createDirectory(root.resolve("src"));
         Path obj=Files.createDirectory(root.resolve("obj"));
@@ -518,15 +518,17 @@ public class Chapter33Test {
             }
             assertNotNull(privateFun);
             assertNotNull(library);
+            assertEquals("Type loading really interleaves with declarations",early,
+                         privateFun.sig().fidx()<library.sig().fidx());
             assertNotNull("The later discovered source unit was parsed",code._compunits.get("Helper")._src);
             TypeMem saved=(TypeMem)library.summary()._state.mem();
             for( FunNode fun : code._linker )
                 if( fun!=null && fun._compunit._src!=null )
-                    assertFalse(fun._name,XInt.bit(saved._escFs,fun.sig().fidx()));
+                    assertFalse(fun._name,saved._escFs.contains(fun.sig().fidx(),CodeGen.fidxMask()));
             int fidx=privateFun.sig().fidx();
             code.driver(CodeGen.Phase.Opto);
             assertFalse(privateFun.unknownCallers());
-            assertFalse(XInt.bit(((TypeTuple)code._start._type).mem()._escFs,fidx));
+            assertFalse((((TypeTuple)code._start._type).mem()._escFs).contains(fidx,CodeGen.fidxMask()));
         }
     }
 
@@ -542,6 +544,220 @@ public class Chapter33Test {
             """);
         assertEquals("2",Eval2.eval(code,0));
         assertNull(code._start.walk(n -> n instanceof ZeroNode ? n : null));
+    }
+
+    @Test public void testTypeSetDiscoveryAndInterning() {
+        int[] external = {0xAAAAAAAA,0xAAAAAAAA,2}; // Odd identities are external.
+        int[] exceptions = {0,31,32,63,65};
+        TypeSet s = TypeSet.make(false,true,exceptions);
+        exceptions[0] = 1; // The caller's array is not retained.
+        assertSame(s,TypeSet.EXTERNAL.with(0,false).without(31,true).with(32,false).without(63,true).without(65,true));
+        assertSame(s,TypeSet.make(false,true,65,32,31,63,0,0));
+        assertSame(TypeSet.EXTERNAL,s.without(0,false).with(31,true).without(32,false).with(63,true).with(65,true));
+        TypeSet dual = s.dual();
+        int hash = s.hashCode();
+        for( int i=0; i<66; i++ ) {
+            boolean exception = i==0 || i==31 || i==32 || i==63 || i==65;
+            assertEquals(((i&1)!=0)^exception,s.contains(i,(i&1)!=0));
+            assertEquals(!s.contains(i,(i&1)!=0),dual.contains(i,(i&1)!=0));
+        }
+        int local = 66, remote = 67;
+        external[2] |= 1<<3; // Caller discovers an external identity; no set is updated.
+        assertFalse(s.contains(local,false));
+        assertTrue(dual.contains(local,false));
+        assertTrue(s.contains(remote,true));
+        assertFalse(dual.contains(remote,true));
+        assertEquals(hash,s.hashCode());
+        assertSame(s,dual.dual());
+        assertSame(s,TypeSet.make(false,true,0,31,32,63,65));
+        assertSame(TypeSet.EXTERNAL,TypeSet.LOCAL.dual());
+        assertSame(TypeSet.FULL,TypeSet.EMPTY.dual());
+        assertTrue(TypeSet.EMPTY.isEmpty());
+        assertTrue(TypeSet.EMPTY.with(local,false).isFinite());
+        assertFalse(s.isFinite());
+
+        int next = -1;
+        for( int i=0; i<68; i++ ) if( s.contains(i,(i&1)!=0) ) {
+            next = s.nextKnown(next,68,external);
+            assertEquals(i,next);
+        }
+        assertEquals(-1,s.nextKnown(next,68,external));
+        assertEquals(-1,s.nextKnown(Integer.MAX_VALUE,68,external));
+        assertEquals(-1,TypeSet.EMPTY.nextKnown(-1,68,external));
+        // FULL's padding bits are not identities, including the sign bit.
+        next = -1;
+        for( int i=0; i<68; i++ ) assertEquals(i,next=TypeSet.FULL.nextKnown(next,68,external));
+        assertEquals(-1,TypeSet.FULL.nextKnown(next,68,external));
+        // Classification and namespace do not participate in interning.
+        TypeSet same = TypeSet.make(false,true,0,31,32,63,65);
+        assertSame(s,same);
+        assertTrue(same.contains(0,false));
+        assertFalse(same.contains(0,true));
+    }
+
+    @Test public void testTypeSetLattice() {
+        TypeSet[] sets = new TypeSet[32];
+        for( int flags=0; flags<4; flags++ )
+            for( int mask=0; mask<8; mask++ ) {
+                int[] ids = new int[Integer.bitCount(mask)];
+                int len = 0;
+                for( int i=0; i<3; i++ ) if( (mask & (1<<i))!=0 ) ids[len++] = i;
+                sets[flags*8+mask] = TypeSet.make((flags&1)!=0,(flags&2)!=0,ids);
+            }
+        // Use the SAME interned sets with every ownership pattern for IDs 0..2.
+        // IDs 3 and 4 are later discoveries, one local and one external.
+        for( int owners=0; owners<8; owners++ ) {
+            int[] external = {owners | 16};
+            for( TypeSet a : sets ) {
+                assertSame(a,a.dual().dual());
+                assertSame(a,a.meet(a,external));
+                assertSame(TypeSet.FULL,a.meet(a.dual(),external));
+                assertSame(TypeSet.EMPTY,a.join(a.dual(),external));
+                for( TypeSet b : sets ) {
+                    TypeSet meet = a.meet(b,external), join = a.join(b,external);
+                    assertSame(meet,b.meet(a,external));
+                    assertSame(join,b.join(a,external));
+                    assertSame(a,a.meet(join,external));
+                    assertSame(a,a.join(meet,external));
+                    boolean subset = true;
+                    for( int i=0; i<5; i++ ) {
+                        boolean ext = (external[0] & (1<<i))!=0;
+                        assertEquals(a.contains(i,ext) || b.contains(i,ext),meet.contains(i,ext));
+                        assertEquals(a.contains(i,ext) && b.contains(i,ext),join.contains(i,ext));
+                        subset &= !a.contains(i,ext) || b.contains(i,ext);
+                    }
+                    assertEquals(subset,a.isa(b,external));
+                    for( TypeSet c : sets ) {
+                        assertSame(a.meet(b,external).meet(c,external),a.meet(b.meet(c,external),external));
+                        assertSame(a.join(b,external).join(c,external),a.join(b.join(c,external),external));
+                        assertSame(a.meet(b.join(c,external),external),a.meet(b,external).join(a.meet(c,external),external));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test public void testTypeSetRebase() {
+        int[] sourceExternal = {4}, targetExternal = {14};
+        int a = 0, b = 1, c = 2;
+        TypeSet s = TypeSet.EXTERNAL.with(a,false); // b absent, c present.
+        int local = 0, mappedB = 1, mappedC = 2, mappedA = 3;
+        int[] map = {mappedA,mappedB,mappedC};
+        TypeSet copy = s.rebase(map,sourceExternal,targetExternal,false,true);
+        assertFalse(copy.contains(local,false));
+        assertTrue(copy.contains(mappedA,true));
+        assertFalse(copy.contains(mappedB,true));
+        assertTrue(copy.contains(mappedC,true));
+        assertSame(TypeSet.EXTERNAL.without(mappedB,true),copy);
+        assertSame(s,s.rebase(new int[]{a,b,c},sourceExternal,sourceExternal,false,true));
+        assertSame(TypeSet.EMPTY,TypeSet.EMPTY.rebase(map,sourceExternal,targetExternal,false,false));
+        assertSame(TypeSet.EMPTY.with(mappedA,true),TypeSet.EMPTY.with(a,false).rebase(map,sourceExternal,targetExternal,false,false));
+        TypeSet bound = TypeSet.FULL.rebase(map,sourceExternal,targetExternal,true,true);
+        assertSame(TypeSet.FULL,bound);
+        assertFalse(copy.contains(4,false));
+        assertTrue(bound.contains(4,false));
+        assertTrue(copy.contains(5,true));
+        try { s.rebase(new int[]{mappedA,mappedA,mappedC},sourceExternal,targetExternal,false,true); fail("Duplicate mapping"); }
+        catch( IllegalArgumentException expected ) { }
+    }
+
+    @Test public void testTypeSetReset() {
+        Type.reset(); // Initialize the basic-table snapshots first.
+        TypeSet empty = TypeSet.EMPTY, external = TypeSet.EXTERNAL;
+        for( int run=0; run<2; run++ ) {
+            TypeSet old = TypeSet.make(false,true,12345,12347+run);
+            int hash = old.hashCode();
+            assertSame(old,TypeSet.make(false,true,12345,12347+run));
+            Type.reset(); // Exercises the actual compiler/test reset hook.
+            TypeSet fresh = TypeSet.make(false,true,12345,12347+run);
+            // Reset may recycle old and its dual; only inspect the new result.
+            assertEquals(hash,fresh.hashCode());
+            assertTrue(fresh.contains(12345,false));
+            assertTrue(fresh.contains(12347+run,false));
+            assertFalse(fresh.contains(12346,false));
+            assertSame(fresh,TypeSet.make(false,true,12345,12347+run));
+            assertSame(fresh,fresh.dual().dual());
+            assertSame(empty,TypeSet.make(false,false));
+            assertSame(external,TypeSet.make(false,true));
+            assertSame(TypeSet.FULL,empty.dual());
+            assertSame(TypeSet.LOCAL,external.dual());
+        }
+    }
+
+    @Test public void testTypeSetInternHitsReuseStorage() {
+        var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.Assume.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        var allocation = (com.sun.management.ThreadMXBean)bean;
+        org.junit.Assume.assumeTrue(allocation.isThreadAllocatedMemorySupported());
+        if( !allocation.isThreadAllocatedMemoryEnabled() ) allocation.setThreadAllocatedMemoryEnabled(true);
+        int[] ids = {0,31,63,95};
+        int[] external = {0x80000000,0,0x80000000};
+        int[] map = {95,31,0}, sourceExternal = {4};
+        TypeSet s = TypeSet.make(false,false,ids);
+        TypeSet source = TypeSet.EMPTY.with(0,false).with(2,true);
+        TypeSet union = s.meet(TypeSet.EXTERNAL,external);
+        TypeSet rebased = source.rebase(map,sourceExternal,external,false,true);
+        TypeSet shorter = s.without(95,true);
+        // Warm all pool sizes, table entries, and the measured Java methods.
+        for( int i=0; i<5; i++ )
+            typeSetHits(20000,ids,external,map,sourceExternal,s,source,union,rebased,shorter);
+        long thread = Thread.currentThread().threadId();
+        long before = allocation.getThreadAllocatedBytes(thread);
+        typeSetHits(10000,ids,external,map,sourceExternal,s,source,union,rebased,shorter);
+        long bytes = allocation.getThreadAllocatedBytes(thread)-before;
+        assertEquals("Warmed intern hits allocate no storage",0,bytes);
+        assertSame(s,s.dual().dual());
+        assertTrue(s.contains(95,true)); // Scratch reuse did not clear retained bits.
+    }
+
+    @Test public void testSysImportBeforePrivateFunction() {
+        String draw="val _draw={i64 x -> x+1;};";
+        String main="val main={->sys.math.max(1,2);};";
+        for( boolean early : new boolean[]{true,false} ) {
+            CodeGen code = new CodeGen(null,null,new Ary<>(new String[]{TestC.RELEASE_SYS_DIR}),"Client",
+                (early ? draw+main : main+draw)+"return 0;",123,true,TypeInteger.BOT).parse();
+            FunNode hidden=null, library=null;
+            for( FunNode fun : code._linker ) if( fun!=null ) {
+                if( "_draw".equals(fun._name) ) hidden=fun;
+                if( "class:sys.<clinit>".equals(fun._name) ) library=fun;
+            }
+            assertNotNull(hidden); assertNotNull(library);
+            int id=hidden.sig().fidx();
+            assertEquals(early,id<library.sig().fidx());
+            TypeSet saved=library.summary()._state.mem()._escFs;
+            assertFalse("Exercise an imported unknown tail",saved.isFinite());
+            assertFalse(saved.contains(id,CodeGen.fidxMask()));
+            code.driver(CodeGen.Phase.Opto);
+            assertFalse(hidden.unknownCallers());
+            assertFalse(((TypeTuple)code._start._type).mem()._escFs.contains(id,CodeGen.fidxMask()));
+        }
+    }
+
+    @Test public void testNarrowLoadBranchPhi() {
+        String source="""
+            struct Box { int n; };
+            val box=new Box;
+            if( arg ) box.n=arg;
+            else box.n=2;
+            return box.n;
+            """;
+        for( long seed : new long[]{1,123,126,456} ) {
+            CodeGen code=new CodeGen(source,seed,true).driver(CodeGen.Phase.FinalizeIR);
+            Node result=code.expr();
+            assertTrue("No second narrowing around the merged i32 values: "+code.print(),result instanceof PhiNode);
+            assertTrue(result._type.isa(TypeInteger.I32));
+            for( long arg : new long[]{0,1,-1,2147483647L,2147483648L,-2147483649L,4294967296L,Long.MIN_VALUE,Long.MAX_VALUE} )
+                assertEquals(Integer.toString(arg==0 ? 2 : (int)arg),Eval2.eval(code,arg));
+        }
+    }
+
+    private static void typeSetHits(int count, int[] ids, int[] external, int[] map, int[] sourceExternal,
+                                    TypeSet s, TypeSet source, TypeSet union, TypeSet rebased, TypeSet shorter) {
+        for( int i=0; i<count; i++ )
+            if( TypeSet.make(false,false,ids)!=s || s.meet(TypeSet.EXTERNAL,external)!=union ||
+                s.meet(TypeSet.FULL,external)!=TypeSet.FULL || s.without(95,true)!=shorter ||
+                source.rebase(map,sourceExternal,external,false,true)!=rebased )
+                throw new AssertionError("Noncanonical intern result");
     }
 
 }

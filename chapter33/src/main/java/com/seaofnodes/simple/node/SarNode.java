@@ -26,9 +26,18 @@ public class SarNode extends ArithNode {
 
         Type t2 = rhs._type;
 
-        // Sar of 0.
-        if( t2.isConstant() && t2 instanceof TypeInteger i && (i.value()&63)==0 && forceInt(lhs) && lhs._type instanceof TypeInteger )
-            return lhs;
+        if( t2.isConstant() && t2 instanceof TypeInteger i && forceInt(lhs) && lhs._type instanceof TypeInteger ) {
+            // Sar of 0.
+            int shx = (int)(i.value()&63);
+            if( shx==0  )
+                return lhs;
+            // Sign-extend a already sign-extended.  ((<< c0)>>c0)
+            if( lhs instanceof ShlNode && lhs.in(2)._type instanceof TypeInteger j && j.isConstant() &&
+                (j.value()&63)==shx && lhs.in(1)._type instanceof TypeInteger k && k == _type ) {
+                return lhs.in(1);
+            }
+        }
+
 
         // TODO: x >> 3 >> (y ? 1 : 2) ==> x >> (y ? 4 : 5)
 

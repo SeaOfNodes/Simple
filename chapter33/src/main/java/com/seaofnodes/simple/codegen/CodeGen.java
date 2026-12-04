@@ -318,6 +318,12 @@ public class CodeGen {
     public final GlobalBits _rpcs = new GlobalBits();
     public int rpc( String clz ) { return _rpcs.next(clz); }
 
+    // TypeSet carries no namespace marker. Compilation owns the identity masks;
+    // standalone lattice tests have only local identities.
+    public static int[] fidxMask () { return CODE==null ? TypeSet.NO_EXTERNAL : CODE._fidxs.externalMask(); }
+    public static int[] aliasMask() { return CODE==null ? TypeSet.NO_EXTERNAL : CODE._aliases.externalMask(); }
+    public static int[] rpcMask  () { return CODE==null ? TypeSet.NO_EXTERNAL : CODE._rpcs.externalMask(); }
+
 
     // Inlining can insert CFG edges and invalidate cached depth ordering.
     private char _iDepthVersion;

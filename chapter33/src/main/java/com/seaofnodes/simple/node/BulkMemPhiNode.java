@@ -4,7 +4,7 @@ import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.codegen.GlobalBits;
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeMem;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.util.BAOS;
 import com.seaofnodes.simple.util.Utils;
 
@@ -231,7 +231,7 @@ public class BulkMemPhiNode extends PhiNode {
     private boolean readySlice(Node precise) {
         TypeMem mem = (TypeMem)_type;
         TypeMem part = (TypeMem)precise._type;
-        if( !XInt.bit(mem._escAs,part._alias) || mem.meet(part).isa(mem) ) return true;
+        if( !mem._escAs.contains(part._alias,CodeGen.aliasMask()) || mem.meet(part).isa(mem) ) return true;
         precise.setType(precise.compute());
         if( mem.meet(precise._type).isa(mem) ) return true;
         addDep(precise);
@@ -263,7 +263,7 @@ public class BulkMemPhiNode extends PhiNode {
         // An unescaped slice was excluded from that summary: include the
         // facts hidden in predecessor slices before wiring any cyclic Phis.
         TypeMem old = (TypeMem)_type;
-        if( !XInt.bit(old._escAs,alias) )
+        if( !old._escAs.contains(alias,CodeGen.aliasMask()) )
             old = (TypeMem)old.meet(sliceBound(this,alias,new BitSet()));
         mphi.setType(TypeMem.make(alias,old._t,old._one,old._clz,false,old._escFs,old._escAs));
         for( int i=1; i<nIns(); i++ )

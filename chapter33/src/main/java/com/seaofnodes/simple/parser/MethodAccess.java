@@ -81,8 +81,8 @@ final class MethodAccess {
         if( !(type instanceof TypeFunPtr sig) || arg >= sig.nargs() ) { _writes = true; return; }
         if( arg == 0 && sig.arg(0) == TypePtr.PTR ) return;
         if( arg == 0 ) {
-            if( XInt.isHigh(sig.fidxs()) ) { _writes = true; return; }
-            for( int fidx = XInt.next(sig.fidxs(),-1); fidx >= 0; fidx = XInt.next(sig.fidxs(),fidx) ) {
+            if( !sig.fidxs().isFinite() ) { _writes = true; return; }
+            for( int fidx = sig.fidxs().next(-1); fidx >= 0; fidx = sig.fidxs().next(fidx) ) {
                 MethodAccess local = methods.get(fidx);
                 if( local != null ) _calls.add(local);
                 else {

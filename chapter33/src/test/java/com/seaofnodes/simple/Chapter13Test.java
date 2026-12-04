@@ -116,7 +116,7 @@ if (v1) {
 return v0.f;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("return Phi(Region,((.f<<32)>>32),2);", code.print());
+        assertEquals("return Phi(Region,.f,2);", code.print());
         assertEquals("2",Eval2.eval(code,0));
         assertEquals("0",Eval2.eval(code,1));
     }
@@ -153,7 +153,7 @@ while(1) {
 return v.f;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("return ((Phi(Loop,0,2)<<32)>>32);", code.print());
+        assertEquals("return Phi(Loop,0,2);", code.print());
         for( int arg : new int[]{-1,0,1,3,100} )
             assertEquals("0",Eval2.eval(code,arg));
     }

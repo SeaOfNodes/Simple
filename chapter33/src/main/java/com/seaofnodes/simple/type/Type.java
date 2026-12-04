@@ -259,11 +259,14 @@ public class Type /*implements Cloneable*/ {
                 Type t = it.next();
                 if( !INTERN0.containsKey(t) )
                     { t._terned=false; t.free(t); }
+                else if( t instanceof TypeStruct ts )
+                    ts.clearSetCaches();
                 it.remove();
             }
             VISIT.clear();
             INTERN.putAll(INTERN0);
         }
+        TypeSet.reset();
     }
 
     // ----------------------------------------------------------
@@ -590,9 +593,9 @@ public class Type /*implements Cloneable*/ {
                                  GlobalBits fileAliases, GlobalBits aliases,
                                  GlobalBits fileFidxs  , GlobalBits fidxs  ,
                                  GlobalBits fileRpcs   , GlobalBits rpcs   ) {
-        int[] aliasExclusions = aliases.importExclusions(fileAliases);
-        int[] fidxExclusions  = fidxs  .importExclusions(fileFidxs);
-        int[] rpcExclusions   = rpcs   .importExclusions(fileRpcs);
+        aliases.importMap(fileAliases);
+        fidxs.importMap(fileFidxs);
+        rpcs.importMap(fileRpcs);
         Type[] types = new Type[ntypes];
         Type[] bounds = new Type[ntypes];
         BAOS declarations = new BAOS(bais.buf(),bais.size());
@@ -619,8 +622,8 @@ public class Type /*implements Cloneable*/ {
         // Remap file-local aliases/fidxs/rpcs into this compilation unit's
         // local dense indexes via their global identities.
         for( int i=0; i<ntypes; i++ ) {
-            remap(types[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,aliasExclusions,fidxExclusions,rpcExclusions);
-            remap(bounds[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,XInt.EMPTY,XInt.EMPTY,XInt.EMPTY);
+            remap(types[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,false);
+            remap(bounds[i],fileAliases,aliases,fileFidxs,fidxs,fileRpcs,rpcs,true);
         }
 
         // Intern both views together; unchanged types still share one instance.
@@ -635,32 +638,20 @@ public class Type /*implements Cloneable*/ {
 
     private static void remap(Type t, GlobalBits fileAliases, GlobalBits aliases,
                               GlobalBits fileFidxs, GlobalBits fidxs, GlobalBits fileRpcs, GlobalBits rpcs,
-                              int[] aliasExclusions, int[] fidxExclusions, int[] rpcExclusions) {
+                              boolean bound) {
         if( t instanceof Field fld && fld._alias >= GlobalBits.RESERVED )
             fld._alias = aliases.map(fileAliases,fld._alias);
         if( t instanceof TypeFunPtr tfp )
-            tfp._fidxs = remapBits(fileFidxs,fidxs,tfp._fidxs,fidxExclusions);
+            tfp._fidxs = fidxs.importSet(fileFidxs,tfp._fidxs,bound);
         if( t instanceof TypeRPC rpc )
-            rpc._rpcs = remapBits(fileRpcs,rpcs,rpc._rpcs,rpcExclusions);
+            rpc._rpcs = rpcs.importSet(fileRpcs,rpc._rpcs,bound);
         if( t instanceof TypeMem mem ) {
             if( mem._alias >= GlobalBits.RESERVED )
                 mem._alias = aliases.map(fileAliases,mem._alias);
-            mem._escFs = remapBits(fileFidxs  ,fidxs  ,mem._escFs,fidxExclusions);
-            mem._escAs = remapBits(fileAliases,aliases,mem._escAs,aliasExclusions);
+            mem._escFs = fidxs.importSet(fileFidxs,mem._escFs,bound);
+            mem._escAs = aliases.importSet(fileAliases,mem._escAs,bound);
         }
     }
-
-    private static int[] remapBits(GlobalBits fileBits, GlobalBits bits, int[] fileLocals, int[] exclusions ) {
-        if( fileLocals == XInt.EMPTY )
-            return fileLocals;
-        boolean complement = XInt.isHigh(fileLocals);
-        if( complement ) fileLocals = XInt.dual(fileLocals);
-        int[] locals = complement ? exclusions : XInt.EMPTY;
-        for( int fileLocal = XInt.next(fileLocals,-1); fileLocal >=0; fileLocal = XInt.next(fileLocals,fileLocal) )
-            locals = XInt.make(locals,fileLocal < GlobalBits.RESERVED ? fileLocal : bits.map(fileBits,fileLocal));
-        return complement ? XInt.dual(locals) : locals;
-    }
-
 
     // ----------------------------------------------------------
 

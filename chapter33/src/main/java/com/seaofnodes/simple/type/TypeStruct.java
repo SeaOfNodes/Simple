@@ -89,36 +89,34 @@ public class TypeStruct extends Type {
 
     // Summary aliases, after interning.  Skips private
     // fields which need to be explicitly loaded.
-    private int[] _aliases;
-    public int[] aliases() {
+    private TypeSet _aliases;
+    // Basic structs survive Type.reset; lazily computed sets might not.
+    void clearSetCaches() { _aliases = _fidxs = null; }
+    public TypeSet aliases() {
         if( _aliases != null ) return _aliases;
-        if( _fields.length==0 ) return (_aliases=XInt.EMPTY);
+        if( _fields.length==0 ) return (_aliases=TypeSet.EMPTY);
         assert _terned;
-        int maxAlias = 0;
+        int[] ids = new int[_fields.length];
+        int len = 0;
         for( Field f : _fields )
-            maxAlias = Math.max(maxAlias,f._alias);
-        int len = XInt.idx(maxAlias)+1;
-        if( (maxAlias&31)==31 ) len++;
-        int[] xs = XInt.alloc(len);
-        for( Field f : _fields )
-            if( f._fname.charAt(0) != '_' &&  // Skip private fields.
-                !hiddenInit(f) &&             // Skip private allocation helper.
-                f._t != Type.TOP && f._t != TypeScalar.TOP ) // Skip unreachable values
-                xs[XInt.idx(f._alias)] |= XInt.mask(f._alias);
-        return (_aliases=XInt.intern(xs));
+            // Negative placeholder aliases are not compilation identities.
+            if( f._alias>=0 && f._fname.charAt(0) != '_' && !hiddenInit(f) &&
+                f._t != Type.TOP && f._t != TypeScalar.TOP )
+                ids[len++] = f._alias;
+        return (_aliases=TypeSet.of(Arrays.copyOf(ids,len)));
     }
 
     // Summary fidxs, after interning.  Skips private
     // fields which need to be explicitly loaded.
-    private int[] _fidxs;
-    public int[] fidxs() {
+    private TypeSet _fidxs;
+    public TypeSet fidxs() {
         if( _fidxs != null ) return _fidxs;
         assert _terned;
-        int[] xs = XInt.EMPTY;
+        TypeSet xs = TypeSet.EMPTY;
         for( Field f : _fields )
             if( f._fname.charAt(0) != '_' && !hiddenInit(f) ) {
-                if( f._t==TypeScalar.BOT || f._t==Type.BOTTOM ) return (_fidxs = XInt.FULL);
-                if( f._t instanceof TypeFunPtr tfp ) xs = XInt.meet(xs,tfp._fidxs);
+                if( f._t==TypeScalar.BOT || f._t==Type.BOTTOM ) return (_fidxs = TypeSet.FULL);
+                if( f._t instanceof TypeFunPtr tfp ) xs = xs.meet(tfp._fidxs,CodeGen.fidxMask());
             }
         return (_fidxs = xs);
     }

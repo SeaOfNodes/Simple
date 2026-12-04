@@ -113,7 +113,7 @@ public class FunNode extends RegionNode {
         // Default private construction memory publishes no identities. Keep
         // its unknown contents and the broad signature for actual callers.
         if( t instanceof TypeMem mem && mem._one )
-            return mem.makeFrom(XInt.EMPTY,XInt.EMPTY);
+            return mem.makeFrom(TypeSet.EMPTY,TypeSet.EMPTY);
         // Partial objects have stronger constraints
         if( t instanceof TypeMemPtr ptr && ptr._partial &&
             !(idx==0 && sig().nargs()>1 && sig().arg(1) instanceof TypeMem) )

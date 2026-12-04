@@ -64,7 +64,7 @@ public class StartNode extends LoopNode implements MultiNode {
             return !_type.isHigh(); // TOP never escapes, BOTTOM always escapes
         TypeMem tmem = (TypeMem)tt._types[1];
         if( tmem == TypeMem.TOP ) return false;
-        return XInt.bit(tmem._escFs,fidx);
+        return tmem._escFs.contains(fidx,CodeGen.fidxMask());
     }
 
     @Override public TypeTuple compute() {

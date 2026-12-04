@@ -12,7 +12,7 @@ import com.seaofnodes.simple.type.TypeMemPtr;
 import com.seaofnodes.simple.type.TypeFunPtr;
 import com.seaofnodes.simple.type.TypeMem;
 import com.seaofnodes.simple.type.TypeRPC;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.util.BAOS;
 import com.seaofnodes.simple.util.Utils;
 import java.util.HashMap;
@@ -81,8 +81,8 @@ public class CallNode extends CFGNode {
     // Call is to an externally supplied code
     public boolean external() {
         if( !(fptr()._type instanceof TypeFunPtr tfp) ) return false;
-        if( XInt.isHigh(tfp.fidxs()) ) return true;
-        for( int fidx=XInt.next(tfp.fidxs(),-1); fidx>=0; fidx=XInt.next(tfp.fidxs(),fidx) )
+        if( !tfp.fidxs().isFinite() ) return true;
+        for( int fidx=tfp.fidxs().next(-1); fidx>=0; fidx=tfp.fidxs().next(fidx) )
             if( CodeGen.CODE.externFunc(fidx)!=null ) return true;
         return false;
     }
@@ -156,10 +156,10 @@ public class CallNode extends CFGNode {
         Node progress = null;
         if( fptr()._type instanceof TypeFunPtr tfp && tfp.nargs() == nargs() ) {
             // If fidxs is negative, then infinite unknown functions
-            int[] fidxs = tfp.fidxs();
-            if( !XInt.isHigh(fidxs) ) {
+            TypeSet fidxs = tfp.fidxs();
+            if( fidxs.isFinite() ) {
                 // Walk the bits and link
-                for( int fidx = XInt.next(fidxs,0); fidx > 0; fidx = XInt.next(fidxs,fidx) ) {
+                for( int fidx = fidxs.next(0); fidx > 0; fidx = fidxs.next(fidx) ) {
                     FunNode fun = CodeGen.CODE.link(fidx);
                     if( fun==null ) addDepForwards(CodeGen.CODE._start);
                     if( fun!=null && !addDep(fun)._folding && !linked(fun) )

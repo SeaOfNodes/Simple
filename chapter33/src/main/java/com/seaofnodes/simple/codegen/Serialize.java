@@ -104,8 +104,8 @@ public class Serialize {
 
         BAOS baos = new BAOS();
         // A - Print the C0DE header; last byte is the version number.
-        // Format 10 removes the retired allocation/effect contracts.
-        baos.write('C').write('0').write('D').write('A');
+        // Format 11 stores TypeSet defaults and identity ownership.
+        baos.write('C').write('0').write('D').write('B');
 
         // Count unique Types
         var types = new HashMap<Type,Integer>();
@@ -323,12 +323,20 @@ public class Serialize {
         }
     }
 
+    static boolean currentFormat(ElfReader elf) {
+        if( elf._simple==null ) return false;
+        byte[] bytes = elf._bais.buf();
+        int start = (int)elf._simple._offset;
+        return bytes.length-start>=4 && bytes[start]=='C' && bytes[start+1]=='0' &&
+            bytes[start+2]=='D' && bytes[start+3]=='B';
+    }
+
     static void read_public_strs(ElfReader elf) {
         BAOS bais = elf._bais;
         Type.TAGOFFS();
 
         // A - Read a header
-        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='A' )
+        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='B' )
             throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file");
 
         // B - Packed read of #strings, then strings
@@ -361,7 +369,7 @@ public class Serialize {
         String[] strs = elf._strs;
         if( strs == null ) {
             // A - Read a header
-            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'A' )
+            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'B' )
                 throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file" );
 
             // B - Packed read of #strings, then strings
