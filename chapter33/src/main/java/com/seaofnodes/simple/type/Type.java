@@ -257,6 +257,7 @@ public class Type /*implements Cloneable*/ {
             VISIT.clear();
             INTERN.putAll(INTERN0);
         }
+        TypeSet.reset();
     }
 
     // ----------------------------------------------------------
