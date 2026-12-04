@@ -7,6 +7,22 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class EscapeFlowTest {
+    @Test public void testSummaryCallDependencyDoesNotEscape() {
+        CodeGen code = new CodeGen("return 0;").parse();
+        code._phase = CodeGen.Phase.Opto;
+        TypeFunPtr sig = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOT,100);
+        FunNode fun = new FunNode(null,sig,"summaryOwner",code.compunit(),code._start);
+        fun._type = Type.CONTROL;
+        TypeTuple state = TypeTuple.make(Type.CONTROL,
+            TypeMem.START.makeFrom(TypeSet.of(9),TypeSet.EMPTY),TypeInteger.BOT);
+        SummaryNode summary = new SummaryNode(state,new int[]{7},fun,code.con(TypeMem.START)).init();
+        code.link(fun);
+        assertSame(summary,fun.summary());
+        TypeMem exposed = new GlobalEscapeNode().compute();
+        assertTrue("Published function pointers escape",exposed._escFs.contains(9));
+        assertFalse("Internal call dependencies do not escape",exposed._escFs.contains(7));
+    }
+
     @Test public void testArrayGeneratorDoesNotPublishUnrelatedFunctions() {
         for( long seed : new long[]{1,123,987654321} )
             for( String access : new String[]{"","~"} ) {

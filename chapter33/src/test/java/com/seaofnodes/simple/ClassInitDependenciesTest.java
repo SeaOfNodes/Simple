@@ -549,6 +549,22 @@ public class ClassInitDependenciesTest {
         assertNull(Eval2.eval(code,0,10));
     }
 
+    @Test public void testImportedPrivateInitializerCycle() throws Exception {
+        Path dir=tempDir("private-cycle-"), stubs=tempDir("private-stub-");
+        object(stubs,stubs,"Main","int value=arg;");
+        module(dir,stubs,"Library",Map.of("Library","val read_noInline={ -> _Hidden.value; };",
+            "Library/_Hidden","int value=Main.value;"));
+        CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+            "Main","int value=Library.read_noInline();",123,true,TypeInteger.BOT);
+        try {
+            code.driver(CodeGen.Phase.TypeCheck);
+            fail("Expected a cycle through the unloaded private initializer");
+        } catch( Parser.ParseException ex ) {
+            assertCycle(ex.getMessage(),"Main -> Library._Hidden -> Main");
+            assertNull(code.getElf(code._compunits.get("Library/_Hidden")._obj)._nodes);
+        }
+    }
+
     @Test public void testImportedPrivateInitializer() throws Exception {
         Path dir=tempDir("private-");
         module(dir,dir,"Library",Map.of("Library","val read={ -> _Hidden.value; };",

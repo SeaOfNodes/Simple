@@ -18,18 +18,13 @@ public class GlobalEscapeNode extends Node {
     @Override public TypeMem compute() {
         TypeMem xmem = TypeMem.START;
         for( CallNode call : CodeGen.CODE._calls )
-            if( !call.isDead() ) {
+            if( !call.isDead() )
                 xmem = xmem.escapes(call.exposed(this));
-            }
         for( FunNode fun : CodeGen.CODE._linker )
-            if( fun!=null && fun.summary()!=null && !fun.summary().isDead() ) {
+            if( fun!=null && fun.summary()!=null && !fun.summary().isDead() )
                 xmem = xmem.escapes(fun.summary().exposed(this));
-                // A reachable unloaded body can call these targets, including
-                // private initializers. Its arguments are unavailable here.
-                if( fun._type==Type.CONTROL )
-                    for( int fidx : fun.summary()._classDependencyFIDXs )
-                        if( fidx!=0 ) xmem = xmem.makeFrom(xmem._escFs.meet(TypeSet.of(fidx)),xmem._escAs);
-            }
+        // Class-init dependencies describe internal calls, not publication of
+        // function pointers. They remain available for class-init cycle checks.
         return xmem;
     }
 }

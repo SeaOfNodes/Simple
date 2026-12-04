@@ -129,6 +129,8 @@ public class CLInitNode extends CFGNode implements MultiNode {
     public boolean link() {
         if( in(0)._type.isHigh() || ptr()._type.isHigh() || ready()._type.isHigh() || bypass() ) return false;
         FunNode target = CodeGen.CODE.link(cu());
+        boolean restored = target==null;
+        if( target==null && !CodeGen.CODE._midAssert ) target = CodeGen.CODE.restoreClinit(cu());
         if( target==null ) return false; // Forward class reference during parsing.
         assert !target.isDead() : "dead initializer "+target._name;
         CProjNode call = cproj(3);
@@ -149,7 +151,7 @@ public class CLInitNode extends CFGNode implements MultiNode {
                 CodeGen.CODE.add(parm).addDef(arg);
             }
         if( CodeGen.CODE._phase.ordinal()>CodeGen.Phase.Opto.ordinal() ) {
-            boolean repair = !target.compute().isa(target._type);
+            boolean repair = restored || !target.compute().isa(target._type);
             for( Node use : target._outputs )
                 if( use instanceof ParmNode && !use.compute().isa(use._type) ) repair = true;
             if( repair ) Iter.repair(CodeGen.CODE);

@@ -5,7 +5,7 @@ import com.seaofnodes.simple.type.*;
 
 // The small, eagerly readable part of a function's serialized implementation.
 record FunctionSummary(TypeFunPtr sig, TypeTuple state, String name, int size, int[] classDependencyFIDXs) {
-    void install(CodeGen code, CompUnit cu) {
+    FunNode install(CodeGen code, CompUnit cu) {
         FunNode fun = new FunNode(null,sig,name,cu,null,cu._start);
         fun._approxUIDs=size;
         fun.init();
@@ -24,5 +24,6 @@ record FunctionSummary(TypeFunPtr sig, TypeTuple state, String name, int size, i
         fun.setRet(ret);
         cu._stop.addDef(ret);
         code.link(fun);
+        return fun;
     }
 }

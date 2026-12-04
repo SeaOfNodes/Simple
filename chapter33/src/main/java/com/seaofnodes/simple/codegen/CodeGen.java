@@ -357,8 +357,23 @@ public class CodeGen {
     // Return the <clinit> for a CompUnit
     public FunNode link( CompUnit cu ) {
         for( FunNode fun : _linker )
-            if( fun!=null && fun._compunit == cu && fun.isClz() )
+            if( fun!=null && !fun.isDead() && fun._compunit == cu && fun.isClz() )
                 return fun;
+        return null;
+    }
+
+    // An inline import can reveal a call to a private initializer whose
+    // unused summary was deleted after SCCP. Recreate the wrapper from its
+    // saved metadata; this is a direct call, not a function-pointer escape.
+    public FunNode restoreClinit(CompUnit cu) {
+        if( cu==null || cu._obj==null ) return null;
+        ElfReader elf = getElf(cu._obj);
+        if( elf._nodes!=null ) return null;
+        for( FunctionSummary summary : elf._functions )
+            if( summary.name().equals(TypeStruct.addClzPrefix(cu._cname)+".<clinit>") ) {
+                if( _stop._inputs.find(cu._stop)==-1 ) _stop.addDef(cu._stop);
+                return summary.install(this,cu);
+            }
         return null;
     }
 
