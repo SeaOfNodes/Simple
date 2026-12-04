@@ -2,6 +2,7 @@ package com.seaofnodes.simple;
 
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeSet;
+import com.seaofnodes.simple.util.BAOS;
 import java.util.ArrayList;
 import org.junit.Before;
 import org.junit.Test;
@@ -9,6 +10,31 @@ import static org.junit.Assert.*;
 
 public class TypeSetTest {
     @Before public void resetTypes() { Type.reset(); }
+
+    @Test public void testPackedSetsAndUniformOperations() {
+        int[] ids = {0,1,30,31,32,63,64,95,127,1023};
+        TypeSet finite = TypeSet.of(ids);
+        assertEquals(ids.length,finite.bitCount());
+        int next = -1;
+        for( int id : ids ) {
+            next = finite.next(next);
+            assertEquals(id,next);
+        }
+        assertEquals(-1,finite.next(next));
+        assertEquals(0,TypeSet.of(0).onlyBit());
+        assertSame(TypeSet.FULL,finite.meet(finite.dual()));
+        assertSame(TypeSet.EMPTY,finite.join(finite.dual()));
+        assertSame(finite,finite.with(2048).without(2048));
+        for( int defaults=0; defaults<4; defaults++ )
+            for( int[] exceptions : new int[][]{new int[0],ids} ) {
+                TypeSet set = TypeSet.make((defaults&1)!=0,(defaults&2)!=0,exceptions);
+                BAOS out = new BAOS();
+                set.packed(out);
+                BAOS in = new BAOS(out.toByteArray());
+                assertSame(set,TypeSet.unpack(in));
+                assertEquals(out.size(),in.size());
+            }
+    }
 
     @Test public void testTypeSetDiscoveryAndInterning() {
         int[] external = {0xAAAAAAAA,0xAAAAAAAA,2}; // Odd identities are external.

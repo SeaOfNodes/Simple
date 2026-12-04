@@ -9,17 +9,17 @@ import java.util.*;
  */
 public class TypeRPC extends Type {
 
-    // A set of CallEndNode IDs (or StopNode); commonly just one.  High-bit
-    // XInt sets represent complements/infinite sets.
-    public int[] _rpcs;
+    // A set of CallEndNode IDs (or StopNode); commonly just one.
+    // TypeSet defaults represent complements/infinite sets.
+    public TypeSet _rpcs;
 
     private static final Ary<TypeRPC> FREE = new Ary<>(TypeRPC.class);
-    private TypeRPC init(int[] rpcs) { _rpcs = XInt.intern(rpcs); return this; }
+    private TypeRPC init(TypeSet rpcs) { _rpcs = rpcs; return this; }
     private TypeRPC() { super(TRPC); }
-    private static TypeRPC malloc(int[] rpcs) {
+    private static TypeRPC malloc(TypeSet rpcs) {
         return (FREE.isEmpty() ? new TypeRPC() : FREE.pop()).init(rpcs);
     }
-    private static TypeRPC make(int[] rpcs) {
+    private static TypeRPC make(TypeSet rpcs) {
         TypeRPC rpc = malloc(rpcs);
         TypeRPC t2 = rpc.intern();
         return t2==rpc ? rpc : t2.free(rpc);
@@ -35,18 +35,18 @@ public class TypeRPC extends Type {
     @Override boolean isFree() { return _rpcs==null; }
 
     public static TypeRPC constant(int cend) {
-        return make(XInt.make(cend));
+        return make(TypeSet.of(cend));
     }
 
     public int rpc() {
-        return XInt.onlyBit(_rpcs);
+        return _rpcs.onlyBit();
     }
 
 
-    public  static final TypeRPC BOT = make(XInt.FULL);
+    public  static final TypeRPC BOT = make(TypeSet.FULL);
     private static final TypeRPC TEST2 = constant(2);
     private static final TypeRPC TEST3 = constant(2);
-    public  static final TypeRPC EMPTY = make(XInt.EMPTY);
+    public  static final TypeRPC EMPTY = make(TypeSet.EMPTY);
 
     public static void gather(ArrayList<Type> ts) { ts.add(BOT); ts.add(TEST2); ts.add(TEST3); }
 
@@ -54,25 +54,25 @@ public class TypeRPC extends Type {
 
 
     @Override public String str() {
-        if( _rpcs == XInt.FULL  ) return "$[ALL]";
-        if( _rpcs == XInt.EMPTY ) return "$[]";
-        return "$"+XInt.str(_rpcs);
+        if( _rpcs == TypeSet.FULL  ) return "$[ALL]";
+        if( _rpcs == TypeSet.EMPTY ) return "$[]";
+        return "$"+_rpcs.str();
     }
 
     @Override
     public TypeRPC xmeet(Type other) {
         TypeRPC rpc = (TypeRPC)other;
-        return make(XInt.meet(_rpcs,rpc._rpcs));
+        return make(_rpcs.meet(rpc._rpcs));
     }
 
-    @Override TypeRPC xdual() { return malloc(XInt.dual(_rpcs)); }
+    @Override TypeRPC xdual() { return malloc(_rpcs.dual()); }
     @Override Type rdual() {
         TypeRPC d = xdual();
         (_dual = d)._dual = this;
         return d;
     }
 
-    @Override boolean _isConstant() { return XInt.isConstant(_rpcs); }
+    @Override boolean _isConstant() { return _rpcs.isConstant(); }
     @Override TypeRPC _makeStorage() { return this; }
 
     // Reserve tags for ALL, singleton, generic
@@ -80,23 +80,23 @@ public class TypeRPC extends Type {
     @Override public void packed( BAOS baos, HashMap<String,Integer> strs ) {
         if( this==BOT ) {
             baos.write( TAGOFFS[_type] + 0 );
-        } else if( XInt.isConstant(_rpcs) ) { // Singleton
+        } else if( _rpcs.isConstant() ) { // Singleton
             baos.write(TAGOFFS[_type] + 1);
             baos.packed2(rpc());
         } else {                // Generic
-            assert !XInt.isHigh(_rpcs); // Not serializing above-center RPC
+            assert _rpcs.isFinite(); // Not serializing above-center RPC
             baos.write(TAGOFFS[_type] + 2);
-            XInt.packed(baos,_rpcs);
+            _rpcs.packed(baos);
         }
     }
     static TypeRPC packed( int tag, BAOS bais ) {
         if( tag==0 ) return BOT;
-        if( tag==1 ) return malloc(XInt.make(bais.packed2()));
-        return malloc(XInt.packed(bais));
+        if( tag==1 ) return malloc(TypeSet.of(bais.packed2()));
+        return malloc(TypeSet.unpack(bais));
     }
 
     @Override
-    int hash() { return XInt.hash(_rpcs); }
+    int hash() { return _rpcs.hashCode(); }
     @Override
     public boolean eq( Type t ) {
         TypeRPC rpc = (TypeRPC)t; // Contract

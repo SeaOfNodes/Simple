@@ -23,7 +23,7 @@ public abstract class Iter {
         if( t.isHigh() )
             return t.dual();
         if( t instanceof TypeMem mem )
-            return TypeMem.make(mem._alias,iterImportReset(mem._t),mem._one,mem._clz,mem._final,XInt.FULL,XInt.FULL);
+            return TypeMem.make(mem._alias,iterImportReset(mem._t),mem._one,mem._clz,mem._final,TypeSet.FULL,TypeSet.FULL);
         if( t instanceof TypeMemPtr )
             return t.makeStorage();
         if( t instanceof TypeStruct )

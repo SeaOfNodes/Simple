@@ -62,12 +62,12 @@ public class ClassInitDependencies {
 
         // Filter escapees by dead and not a class (class initializers are
         // reached through bodies, not directly callable function pointers).
-        int[] escaped = ((TypeTuple)code._stop._type).mem()._escFs;
+        TypeSet escaped = ((TypeTuple)code._stop._type).mem()._escFs;
         AryInt callees = new AryInt();
         // An imported Stop can still carry FULL (only local bodies have edges)
         // so limit by existing FIDXs.
         int limit = code._linker._len;
-        for( int fidx = XInt.next(escaped,0,limit); fidx >= 0; fidx = XInt.next(escaped,fidx,limit) ) {
+        for( int fidx = escaped.nextKnown(0,limit); fidx >= 0; fidx = escaped.nextKnown(fidx,limit) ) {
             FunNode fun = code.link(fidx); // Discard dead bodies and external C functions.
             if( fun!=null && !fun.isClz() ) callees.push(fidx);
         }
@@ -110,12 +110,12 @@ public class ClassInitDependencies {
 
             // Calls union all their fptr fidxs into the callee set
             if( cfg instanceof CallNode call && call.fptr()._type instanceof TypeFunPtr fp ) {
-                if( XInt.isHigh(fp.fidxs()) ) {
+                if( !fp.fidxs().isFinite() ) {
                     iset.put(0,1);
                     if( sites!=null && sites.atX(0)==null ) sites.setX(0,call._loc);
                 }
                 // Union call targets into the callee set
-                else for( int dstx = XInt.next(fp.fidxs(),0); dstx>=0; dstx=XInt.next(fp.fidxs(),dstx) ) {
+                else for( int dstx = fp.fidxs().next(0); dstx>=0; dstx=fp.fidxs().next(dstx) ) {
                     iset.put(dstx,1);
                     if( sites!=null && sites.atX(dstx)==null ) sites.setX(dstx,call._loc);
                 }

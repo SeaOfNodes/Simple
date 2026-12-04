@@ -5,7 +5,7 @@ import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.type.TypeMem;
 import com.seaofnodes.simple.type.Type;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -14,7 +14,7 @@ public class BulkMemPhiTest {
         CodeGen code = new CodeGen("");
         code._phase = CodeGen.Phase.Lower;
         Node defaults = code.con(TypeMem.START);
-        Node method = code.con(TypeMem.make(55,Type.BOTTOM,false,false,false,XInt.make(4),XInt.EMPTY));
+        Node method = code.con(TypeMem.make(55,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
         MemMergeNode fields = new MemMergeNode(null,defaults);
         fields.alias(55,method);
         fields.init();
@@ -30,7 +30,7 @@ public class BulkMemPhiTest {
         assertTrue("A new slice must not inherit an escape bound that excludes its method",
                    precise.compute().isa(precise._type));
         precise.peephole();
-        assertTrue(XInt.bit(((TypeMem)precise._type)._escFs,4));
+        assertTrue(((TypeMem)precise._type)._escFs.contains(4));
     }
 
     // Reduced from Capitalize's Lower-phase failure. A precise MemMerge slot

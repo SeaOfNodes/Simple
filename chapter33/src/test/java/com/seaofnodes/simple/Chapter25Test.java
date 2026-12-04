@@ -15,7 +15,7 @@ import com.seaofnodes.simple.node.LoopNode;
 import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.type.TypeMem;
 import com.seaofnodes.simple.type.TypeTuple;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.util.Ary;
 import java.io.File;
 import java.io.FileWriter;
@@ -76,7 +76,7 @@ public class Chapter25Test {
         for( long seed : new long[]{1,123,987654321} ) {
             CodeGen code = new CodeGen(src,seed,true).driver(CodeGen.Phase.Parse);
             FunNode visible = null;
-            int[] privateFidxs = XInt.EMPTY;
+            TypeSet privateFidxs = TypeSet.EMPTY;
             int checked = 0;
             for( FunNode fun : code._linker ) {
                 if( fun==null || fun._name==null ) continue;
@@ -85,16 +85,16 @@ public class Chapter25Test {
                     checked++;
                 }
                 if( fun._name.equals("_hidden") || fun._name.equals("hiddenClassMethod") ) {
-                    privateFidxs = XInt.make(privateFidxs,fun.sig().fidx());
+                    privateFidxs = privateFidxs.with(fun.sig().fidx());
                     checked++;
                 }
             }
             assertEquals(3,checked);
             code.driver(CodeGen.Phase.TypeCheck);
             TypeMem outside = ((TypeTuple)code._start._type).mem();
-            assertTrue(XInt.bit(outside._escFs,visible.sig().fidx()));
-            for( int fidx = XInt.next(privateFidxs,0); fidx>=0; fidx = XInt.next(privateFidxs,fidx) )
-                assertFalse(XInt.bit(outside._escFs,fidx));
+            assertTrue(outside._escFs.contains(visible.sig().fidx()));
+            for( int fidx = privateFidxs.next(0); fidx>=0; fidx = privateFidxs.next(fidx) )
+                assertFalse(outside._escFs.contains(fidx));
             assertTrue(visible.unknownCallers());
             assertEquals(TypeInteger.U8,visible.parm(3)._type);
             assertEquals("0",Eval2.eval(code,0));
@@ -119,11 +119,11 @@ public class Chapter25Test {
         code.driver(CodeGen.Phase.TypeCheck);
         TypeMem outside = ((TypeTuple)code._start._type).mem();
         // A public field can publish a privately named function.
-        assertTrue(XInt.bit(outside._escFs,published));
-        assertFalse(XInt.bit(outside._escFs,unpublished));
-        assertTrue(XInt.bit(outside._escAs,clz.field("visible")._alias));
-        assertFalse(XInt.bit(outside._escAs,clz.field("_hidden")._alias));
-        assertFalse(XInt.bit(outside._escAs,clz.field("_private")._alias));
+        assertTrue(outside._escFs.contains(published));
+        assertFalse(outside._escFs.contains(unpublished));
+        assertTrue(outside._escAs.contains(clz.field("visible")._alias));
+        assertFalse(outside._escAs.contains(clz.field("_hidden")._alias));
+        assertFalse(outside._escAs.contains(clz.field("_private")._alias));
     }
 
     @Test public void testImportedEscapeExclusions() throws IOException {
@@ -150,8 +150,8 @@ public class Chapter25Test {
         int hidden=((com.seaofnodes.simple.type.TypeFunPtr)clz.field("_hidden_noInline")._t).fidx();
         assertNotEquals(savedHidden,hidden);
         TypeMem outside=((TypeTuple)code._start._type).mem();
-        assertTrue(XInt.isHigh(outside._escFs));
-        assertFalse(XInt.bit(outside._escFs,hidden));
+        assertTrue(!outside._escFs.isFinite());
+        assertFalse(outside._escFs.contains(hidden));
         assertEquals("42",Eval2.eval(code,41));
         Files.delete(dir.resolve("Lib.o"));
         Files.delete(dir);

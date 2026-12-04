@@ -138,7 +138,7 @@ public class MemMergeNode extends Node {
         TypeMem mem = defmem;
         for( int i=2; i<nIns(); i++ ) {
             // Has this alias escaped?
-            if( XInt.bit(mem._escAs,aliasAt(i)) &&
+            if( mem._escAs.contains(aliasAt(i)) &&
                 in(i) != null && !in(i)._type.isHigh() ) {
                 mem = (TypeMem)mem.meet(in(i)._type);
             }

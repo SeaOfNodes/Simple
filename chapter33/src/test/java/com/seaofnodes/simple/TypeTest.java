@@ -48,9 +48,9 @@ public class TypeTest {
         // Conversely, a singleton pointer can refer to mutable contents.
         Assert.assertTrue(TypeMemPtr.make((byte)2,varying,true).isConstant());
 
-        TypeMem memory = TypeMem.make(2,cycle,true,true,true,XInt.EMPTY,XInt.EMPTY);
+        TypeMem memory = TypeMem.make(2,cycle,true,true,true,TypeSet.EMPTY,TypeSet.EMPTY);
         Assert.assertTrue(memory.isConstant());
-        Assert.assertFalse(TypeMem.make(2,cycle,true,false,true,XInt.EMPTY,XInt.EMPTY).isConstant());
+        Assert.assertFalse(TypeMem.make(2,cycle,true,false,true,TypeSet.EMPTY,TypeSet.EMPTY).isConstant());
         // Repeated aggregate types are sharing, not recursion. Neither query
         // should require or leave behind a cyclic-traversal visit marker.
         TypeTuple tuple = TypeTuple.make(cycle,memory,cycle);
@@ -80,23 +80,23 @@ public class TypeTest {
     }
 
     @Test public void testOpaqueExternalEscapes() {
-        TypeMem defaults = TypeMem.START.makeFrom(XInt.make(2),XInt.make(3));
-        TypeMem prior = TypeMem.START.makeFrom(XInt.make(5),XInt.make(7));
+        TypeMem defaults = TypeMem.START.makeFrom(TypeSet.of(2),TypeSet.of(3));
+        TypeMem prior = TypeMem.START.makeFrom(TypeSet.of(5),TypeSet.of(7));
         TypeMemPtr opaque = TypeMemPtr.makeNullable(TypeStruct.forward("OpaqueExternal"));
         TypeMem escaped = prior.escapesFrom(opaque,defaults);
-        assertSame(XInt.meet(prior._escFs,defaults._escFs),escaped._escFs);
-        assertSame(XInt.meet(prior._escAs,defaults._escAs),escaped._escAs);
+        assertSame(prior._escFs.meet(defaults._escFs),escaped._escFs);
+        assertSame(prior._escAs.meet(defaults._escAs),escaped._escAs);
         // Before type closure the same name might still resolve locally.
-        assertSame(XInt.FULL,prior.escapesFrom(opaque,TypeMem.BOT)._escFs);
+        assertSame(TypeSet.FULL,prior.escapesFrom(opaque,TypeMem.BOT)._escFs);
         for( Type unknown : new Type[]{Type.BOTTOM,TypeScalar.BOT,TypePtr.PTR,
                 TypeMemPtr.make(TypeStruct.open("LocalStillOpen"))} ) {
             TypeMem broad = prior.escapesFrom(unknown,defaults);
-            assertSame(XInt.FULL,broad._escFs);
-            assertSame(XInt.FULL,broad._escAs);
+            assertSame(TypeSet.FULL,broad._escFs);
+            assertSame(TypeSet.FULL,broad._escAs);
         }
         // Concrete private callbacks must not be restricted to public names.
         TypeFunPtr callback = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOT,11);
-        assertSame(XInt.make(11),TypeMem.START.escapesFrom(callback,defaults)._escFs);
+        assertSame(TypeSet.of(11),TypeMem.START.escapesFrom(callback,defaults)._escFs);
     }
 
     // Aggregate finality is carried by its fields. Canonicalizing the unused
@@ -107,18 +107,18 @@ public class TypeTest {
             Field.make("y",TypeInteger.ZERO,3,true));
         for( Type t : new Type[]{Type.BOTTOM,Type.TOP,TypeStruct.BOT,TypeStruct.TOP,obj,obj.dual()} )
             for( boolean one : new boolean[]{false,true} ) {
-                TypeMem mem = TypeMem.make(1,t,one,false,false,XInt.EMPTY,XInt.EMPTY);
-                assertSame(mem,TypeMem.make(1,t,one,false,true,XInt.EMPTY,XInt.EMPTY));
+                TypeMem mem = TypeMem.make(1,t,one,false,false,TypeSet.EMPTY,TypeSet.EMPTY);
+                assertSame(mem,TypeMem.make(1,t,one,false,true,TypeSet.EMPTY,TypeSet.EMPTY));
                 assertSame(mem,mem.dual().dual());
-                assertSame(mem.dual(),TypeMem.make(1,t.dual(),!one,true,true,XInt.FULL,XInt.FULL));
+                assertSame(mem.dual(),TypeMem.make(1,t.dual(),!one,true,true,TypeSet.FULL,TypeSet.FULL));
             }
         // Precise field slices still distinguish final and mutable storage.
-        Assert.assertNotEquals(TypeMem.make(2,TypeInteger.BOT,false,false,false,XInt.EMPTY,XInt.EMPTY),
-                               TypeMem.make(2,TypeInteger.BOT,false,false,true ,XInt.EMPTY,XInt.EMPTY));
+        Assert.assertNotEquals(TypeMem.make(2,TypeInteger.BOT,false,false,false,TypeSet.EMPTY,TypeSet.EMPTY),
+                               TypeMem.make(2,TypeInteger.BOT,false,false,true ,TypeSet.EMPTY,TypeSet.EMPTY));
         for( boolean one : new boolean[]{false,true} )
             for( boolean fin : new boolean[]{false,true} ) {
-                TypeMem bulk = TypeMem.make(1,Type.TOP,one,false,false,XInt.EMPTY,XInt.EMPTY);
-                TypeMem slice = TypeMem.make(2,TypeInteger.BOT,false,false,fin,XInt.EMPTY,XInt.EMPTY);
+                TypeMem bulk = TypeMem.make(1,Type.TOP,one,false,false,TypeSet.EMPTY,TypeSet.EMPTY);
+                TypeMem slice = TypeMem.make(2,TypeInteger.BOT,false,false,fin,TypeSet.EMPTY,TypeSet.EMPTY);
                 assertSame(slice,bulk.meet(slice));
                 check_symmetric(bulk,slice);
                 check_symmetric(bulk.dual(),slice.dual());
@@ -134,8 +134,8 @@ public class TypeTest {
             for( Type broad : new Type[]{Type.BOTTOM,TypeScalar.BOT,TypePtr.PTR,TypePtr.NPTR} ) {
                 Assert.assertTrue(precise.isa(broad));
                 TypeMem unknown = TypeMem.START.escapes(broad);
-                assertSame(XInt.FULL,unknown._escFs);
-                assertSame(XInt.FULL,unknown._escAs);
+                assertSame(TypeSet.FULL,unknown._escFs);
+                assertSame(TypeSet.FULL,unknown._escAs);
                 Assert.assertTrue(TypeMem.START.escapes(precise).isa(unknown));
             }
         for( Type empty : new Type[]{Type.TOP,TypeScalar.TOP,TypePtr.XPTR,TypePtr.XNPTR,TypeNil.NIL} )
@@ -143,14 +143,14 @@ public class TypeTest {
     }
 
     @Test public void testBoundedBits() {
-        int[] sparse = XInt.make(XInt.make(2),65);
-        for( int[] bits : new int[][]{XInt.EMPTY,XInt.FULL,sparse,XInt.dual(sparse)} )
+        TypeSet sparse = TypeSet.of(2).with(65);
+        for( TypeSet bits : new TypeSet[]{TypeSet.EMPTY,TypeSet.FULL,sparse,sparse.dual()} )
             for( int limit : new int[]{0,1,32,65,66,100} ) {
-                int next = XInt.next(bits,-1,limit);
+                int next = bits.nextKnown(-1,limit);
                 for( int bit=0; bit<limit; bit++ )
-                    if( XInt.bit(bits,bit) ) {
+                    if( bits.contains(bit) ) {
                         Assert.assertEquals(bit,next);
-                        next = XInt.next(bits,next,limit);
+                        next = bits.nextKnown(next,limit);
                     }
                 Assert.assertEquals(-1,next);
             }
@@ -218,12 +218,12 @@ public class TypeTest {
         Assert.assertNotEquals(m3, m4);
 
         Assert.assertEquals(TypeStruct.BOT, s1.meet(s2));
-        TypeMem scalarMemBot = TypeMem.make(1,TypeScalar.BOT,false,false,false,XInt.FULL,XInt.FULL);
-        Assert.assertEquals(scalarMemBot, ((TypeMem)m1.meet(m2)).makeFrom( XInt.FULL, XInt.FULL));
+        TypeMem scalarMemBot = TypeMem.make(1,TypeScalar.BOT,false,false,false,TypeSet.FULL,TypeSet.FULL);
+        Assert.assertEquals(scalarMemBot, ((TypeMem)m1.meet(m2)).makeFrom( TypeSet.FULL, TypeSet.FULL));
         Assert.assertEquals(TypeMem.make(1,TypeScalar.BOT), m1.meet(m3));
-        Assert.assertEquals(scalarMemBot, ((TypeMem)m3.meet(m4)).makeFrom( XInt.FULL, XInt.FULL));
+        Assert.assertEquals(scalarMemBot, ((TypeMem)m3.meet(m4)).makeFrom( TypeSet.FULL, TypeSet.FULL));
 
-        Assert.assertEquals(TypeMem.make(2,Type.XNIL,true,true,true, XInt.FULL, XInt.FULL), m1.dual());
+        Assert.assertEquals(TypeMem.make(2,Type.XNIL,true,true,true, TypeSet.FULL, TypeSet.FULL), m1.dual());
 
         TypeMemPtr ptr1 = TypeMemPtr.make(s1);
         Assert.assertEquals(s1, ptr1._obj);

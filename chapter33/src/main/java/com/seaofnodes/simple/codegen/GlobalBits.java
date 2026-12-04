@@ -1,7 +1,7 @@
 package com.seaofnodes.simple.codegen;
 
 import com.seaofnodes.simple.util.*;
-import com.seaofnodes.simple.type.XInt;
+import com.seaofnodes.simple.type.TypeSet;
 import java.util.HashMap;
 import java.util.Arrays;
 import java.util.Objects;
@@ -30,15 +30,15 @@ public class GlobalBits {
     private int _local;
 
     // Identities not owned by this compilation. Reserved bits are not foreign.
-    public int[] foreign() {
-        int[] foreign = XInt.alloc((_local>>>5)+2);
-        Arrays.fill(foreign,1,foreign.length,-1);
-        for( int i = 0; i<_local; i++ ) {
+    public TypeSet foreign() {
+        // Preserve the existing cofinite set: known local identities are absent,
+        // known native identities and all not-yet-assigned identities are present.
+        int[] excluded = new int[_local];
+        for( int i=0; i<_local; i++ ) {
             String owner = _local2Clz.at(i);
-            if( owner==null || !owner.startsWith("C:") )
-                foreign[(i>>>5)+1] &= ~(1<<i);
+            if( owner==null || !owner.startsWith("C:") ) excluded[i] = i;
         }
-        return XInt.intern(foreign);
+        return TypeSet.make(true,true,excluded);
     }
 
     GlobalBits() {
@@ -85,7 +85,7 @@ public class GlobalBits {
 
     // Bind a specific dense local index to {clz,order}.  Used by both fresh
     // allocation and deserialization, where local indexes must not compact
-    // across holes because XInt bitsets are serialized against this space.
+    // across holes because TypeSet values are serialized against this space.
     private void bind( int local, String clz, int order ) {
         if( _local <= local )
             _local = local+1;

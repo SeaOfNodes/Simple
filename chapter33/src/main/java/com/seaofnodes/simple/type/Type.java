@@ -250,6 +250,7 @@ public class Type /*implements Cloneable*/ {
             VISIT.put(0,CONTROL); // Defeat assert
             for( Iterator<Type> it = INTERN.keySet().iterator(); it.hasNext(); ) {
                 Type t = it.next();
+                if( t instanceof TypeStruct ts ) ts.clearSummaryCaches();
                 if( !INTERN0.containsKey(t) )
                     { t._terned=false; t.free(t); }
                 it.remove();
@@ -619,15 +620,15 @@ public class Type /*implements Cloneable*/ {
         return types;
     }
 
-    private static int[] remapBits(GlobalBits fileBits, GlobalBits bits, int[] fileLocals, int firstMapped ) {
-        if( fileLocals == XInt.EMPTY || fileLocals == XInt.FULL )
+    private static TypeSet remapBits(GlobalBits fileBits, GlobalBits bits, TypeSet fileLocals, int firstMapped ) {
+        if( fileLocals == TypeSet.EMPTY || fileLocals == TypeSet.FULL )
             return fileLocals;
-        boolean complement = XInt.isHigh(fileLocals);
-        if( complement ) fileLocals = XInt.dual(fileLocals);
-        int[] locals = XInt.EMPTY;
-        for( int fileLocal = XInt.next(fileLocals,-1); fileLocal >=0; fileLocal = XInt.next(fileLocals,fileLocal) )
-            locals = XInt.make(locals,fileLocal < firstMapped ? fileLocal : bits.map(fileBits,fileLocal));
-        return complement ? XInt.dual(locals) : locals;
+        boolean complement = !fileLocals.isFinite();
+        if( complement ) fileLocals = fileLocals.dual();
+        TypeSet locals = TypeSet.EMPTY;
+        for( int fileLocal = fileLocals.next(-1); fileLocal >=0; fileLocal = fileLocals.next(fileLocal) )
+            locals = locals.with(fileLocal < firstMapped ? fileLocal : bits.map(fileBits,fileLocal));
+        return complement ? locals.dual() : locals;
     }
 
 

@@ -26,8 +26,8 @@ abstract public class Opto {
     // get a fairly precise set of Call Graph edges between CallNodes and
     // FunNodes.
     public static void opto(CodeGen code) {
-        int[] foreign = code._fidxs.foreign();
-        for( int fidx : code._externFunc.keySet() ) foreign = XInt.make(foreign,fidx);
+        TypeSet foreign = code._fidxs.foreign();
+        for( int fidx : code._externFunc.keySet() ) foreign = foreign.with(fidx);
         code._start._foreign = TypeMem.START.makeFrom(foreign,code._aliases.foreign());
         // Reset Types before running the worklist algorithm
         Ary<Type> oldTypes = new Ary<>(Type.class);
@@ -160,12 +160,12 @@ abstract public class Opto {
     // into a Call, link the Call and Fun.
     private static void linkCG(CodeGen code, TypeFunPtr tfp, CallNode call) {
         if( tfp.nargs() != call.nargs() ) return; // Error calls hit this
-        int[] fidxs = tfp.fidxs();
+        TypeSet fidxs = tfp.fidxs();
         // An infinite target set uses the outside continuation. Escaped local
         // callbacks are called through Start; their effects feed that same
         // outside state. Do not attach unrelated same-arity function bodies.
-        if( XInt.isHigh(fidxs) ) return;
-        for( int fidx = XInt.next(fidxs,0); fidx >=0; fidx = XInt.next(fidxs,fidx) ) {
+        if( !fidxs.isFinite() ) return;
+        for( int fidx = fidxs.next(0); fidx >=0; fidx = fidxs.next(fidx) ) {
             // unlinkStart deliberately leaves uncalled functions in a
             // temporarily dead limbo.  A newly discovered call revives them;
             // do not use the cleanup lookup which removes dead linker entries.
@@ -184,16 +184,16 @@ abstract public class Opto {
     // and called by anybody.  Add the CG edges.
     private static void linkStart( CodeGen code, TypeTuple tt  ) {
         TypeMem tmem = (TypeMem)tt._types[1];
-        int[] fidxs = tmem._escFs;
-        if( XInt.isHigh(fidxs) ) {
+        TypeSet fidxs = tmem._escFs;
+        if( !fidxs.isFinite() ) {
             // A cofinite set includes foreign identities but can exclude local
             // functions. Honor those exclusions just as in the finite case.
             for( FunNode fun : code._linker )
-                if( fun != null && !fun.isDead() && XInt.bit(fidxs,fun.sig().fidx()) )
+                if( fun != null && !fun.isDead() && fidxs.contains(fun.sig().fidx()) )
                     linkStart(code,fun);
             return;
         }
-        for( int fidx = XInt.next(fidxs,0); fidx >=0; fidx = XInt.next(fidxs,fidx) ) {
+        for( int fidx = fidxs.next(0); fidx >=0; fidx = fidxs.next(fidx) ) {
             FunNode fun = code._linker.atX(fidx);
             if( fun==null )  assert code._externFunc.containsKey(fidx);
             else             linkStart(code,fun);

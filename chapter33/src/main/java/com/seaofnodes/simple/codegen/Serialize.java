@@ -104,9 +104,9 @@ public class Serialize {
 
         BAOS baos = new BAOS();
         // A - Print the C0DE header; last byte is the version number.
-        // Format 2: gradual packed ints, UTF-8 strings, sparse MemMerge edges,
-        // and wider singleton function IDs.  Reject old cached objects clearly.
-        baos.write('C').write('0').write('D').write('2');
+        // Format 12: TypeSet defaults and finite exception words replace XInt.
+        // Earlier object formats must be rebuilt.
+        baos.write('C').write('0').write('D').write('C');
 
         // Count unique Types
         var types = new HashMap<Type,Integer>();
@@ -131,7 +131,7 @@ public class Serialize {
                 // Retention can happen on a path that never returns. The
                 // unit's escape summary includes those native-call effects.
                 TypeMem escaped = (TypeMem)((TypeTuple)fun._compunit._stop._type).mem();
-                mem=mem.makeFrom(XInt.meet(mem._escFs,escaped._escFs),XInt.meet(mem._escAs,escaped._escAs));
+                mem=mem.makeFrom(mem._escFs.meet(escaped._escFs),mem._escAs.meet(escaped._escAs));
                 state=state.makeFrom(1,mem);
                 summaries.put(fun,state);
                 state.gather(types);
@@ -335,7 +335,7 @@ public class Serialize {
         Type.TAGOFFS();
 
         // A - Read a header
-        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='2' )
+        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='C' )
             throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file");
 
         // B - Packed read of #strings, then strings
@@ -368,7 +368,7 @@ public class Serialize {
         String[] strs = elf._strs;
         if( strs == null ) {
             // A - Read a header
-            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != '2' )
+            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'C' )
                 throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file" );
 
             // B - Packed read of #strings, then strings

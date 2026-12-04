@@ -36,7 +36,7 @@ public class SeparateCompilationTest {
         Path file=lib.resolve("Old.o");
         ElfReader elf=ElfReader.load(file.toFile(),null);
         byte[] bytes=Files.readAllBytes(file);
-        bytes[elf._bais.size()+3]='E'; // Previous C0DE header, before format 2.
+        bytes[elf._bais.size()+3]='2'; // Previous format used packed XInt arrays.
         Files.write(file,bytes);
         try {
             ElfReader.load(file.toFile(),null).loadPublicTypes(new CodeGen(""));

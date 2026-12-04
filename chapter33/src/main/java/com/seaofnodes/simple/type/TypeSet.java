@@ -8,7 +8,7 @@ import com.seaofnodes.simple.util.BAOS;
 import com.seaofnodes.simple.util.SB;
 
 /**
- *  Interned co-finite set with independent local and external defaults and
+ *  Interned set with independent local and external defaults and
  *  finite XOR exceptions.  Meet is union; dual complements both defaults,
  *  and shares the bits.  This is a lattice component, not a new runtime Type.
  *

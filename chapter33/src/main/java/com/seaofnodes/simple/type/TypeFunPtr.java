@@ -20,23 +20,22 @@ public class TypeFunPtr extends TypeNil {
     public Type[] _sig;
     public Type _ret;
     boolean _open;              // Extra args are true:scalar BOT, false:scalar TOP
-    // Set of functions.  Bit zero is used for mutable/immutable safety.  Sign
-    // bit repeats infinitely.
-    public int[] _fidxs;
+    // Interned set of possible functions, including finite or cofinite targets.
+    public TypeSet _fidxs;
 
     private static final Ary<TypeFunPtr> FREE = new Ary<>(TypeFunPtr.class);
     private TypeFunPtr(byte nil) { super(TFUNPTR,nil); }
-    private TypeFunPtr init(byte nil, boolean open, Type[] sig, Type ret, int[] fidxs ) {
+    private TypeFunPtr init(byte nil, boolean open, Type[] sig, Type ret, TypeSet fidxs ) {
         assert sig != null;
         _nil  = nil;
         _open = open;
         _sig  = sig;
         _ret  = ret;
         assert _fidxs == null;
-        _fidxs= XInt.intern(fidxs);
+        _fidxs= fidxs;
         return this;
     }
-    static TypeFunPtr malloc( byte nil, boolean open, Type[] sig, Type ret, int[] fidxs ) {
+    static TypeFunPtr malloc( byte nil, boolean open, Type[] sig, Type ret, TypeSet fidxs ) {
         return (FREE.isEmpty() ? new TypeFunPtr(nil) : FREE.pop()).init(nil,open,sig,ret,fidxs);
     }
     @Override TypeFunPtr free(Type t) {
@@ -53,14 +52,14 @@ public class TypeFunPtr extends TypeNil {
     @Override boolean isFree() { return _sig==null; }
 
     // All fields directly listed
-    public static TypeFunPtr make( byte nil, boolean open, Type[] sig, Type ret, int[] fidxs ) {
+    public static TypeFunPtr make( byte nil, boolean open, Type[] sig, Type ret, TypeSet fidxs ) {
         TypeFunPtr fun = malloc(nil,open,sig,ret,fidxs);
         TypeFunPtr f2  = fun.intern();
         if( f2==fun ) return fun;
         return VISIT.isEmpty() ? f2.free(fun) : f2.delayFree(fun);
     }
     // Trim trailing args which match the default.
-    private static TypeFunPtr makeAdjusted( byte nil, boolean open, Type[] sig, Type ret, int[] fidxs ) {
+    private static TypeFunPtr makeAdjusted( byte nil, boolean open, Type[] sig, Type ret, TypeSet fidxs ) {
         Type def = open ? TypeScalar.BOT : TypeScalar.TOP;
         int nargs = sig.length;
         while( nargs > 0 && sig[nargs-1] == def )
@@ -69,9 +68,9 @@ public class TypeFunPtr extends TypeNil {
             sig = nargs == 0 ? ARG_EMPTY : Arrays.copyOf(sig,nargs);
         return make(nil,open,sig,ret,fidxs);
     }
-    public static TypeFunPtr make( boolean nil, Type[] sig, Type ret ) { return makeAdjusted((byte)(nil ? 3 : 2),true,sig,ret, XInt.FULL); }
+    public static TypeFunPtr make( boolean nil, Type[] sig, Type ret ) { return makeAdjusted((byte)(nil ? 3 : 2),true,sig,ret, TypeSet.FULL); }
     public static TypeFunPtr make1( byte nil, boolean open, Type[] sig, Type ret, int fidx ) {
-        return makeAdjusted(nil,open,sig,ret,XInt.make(fidx));
+        return makeAdjusted(nil,open,sig,ret,TypeSet.of(fidx));
     }
 
 
@@ -79,8 +78,8 @@ public class TypeFunPtr extends TypeNil {
     @Override TypeFunPtr makeFrom( byte nil ) { return  nil ==_nil ? this : make(  nil,_open,_sig,_ret, _fidxs); }
     public    TypeFunPtr makeFrom( Type ret ) { return  ret ==_ret ? this : make( _nil,_open,_sig, ret, _fidxs); }
     public    TypeFunPtr makeFrom( int fidx ) { return make1(_nil,_open,_sig,_ret,fidx); }
-    public TypeFunPtr restrictFIDXs(int[] fidxs) {
-        int[] ids = XInt.dual(XInt.meet(XInt.dual(_fidxs),XInt.dual(fidxs)));
+    public TypeFunPtr restrictFIDXs(TypeSet fidxs) {
+        TypeSet ids = _fidxs.join(fidxs);
         return ids==_fidxs ? this : make(_nil,_open,_sig,_ret,ids);
     }
     public    TypeFunPtr makeFrom( Type arg, int idx ) {
@@ -95,19 +94,19 @@ public class TypeFunPtr extends TypeNil {
     static final Type[] TINT    = new Type[]{TypeInteger.BOT};
     static final Type[] TINTMEM = new Type[]{TypeInteger.BOT,TypeFloat.F32};
     static final Type[] TINTINT = new Type[]{TypeInteger.BOT,TypeInteger.BOT};
-    public static TypeFunPtr BOT   = make((byte)3,true,TEMPTY,Type.BOTTOM, XInt.FULL);
-    public static TypeFunPtr TEST  = make((byte)2,true,TINTMEM,TypeInteger.BOT, XInt.SET1);
-    public static TypeFunPtr TEST0 = make((byte)3,true,TINTMEM,TypeInteger.BOT, XInt.SET3);
-    public static TypeFunPtr MAIN  = make((byte)3,true,TINT   ,Type.BOTTOM, XInt.FULL); // Main can return anything
-    public static TypeFunPtr CALLOC= make((byte)3,true,TINTINT,TypeMemPtr .BOT, XInt.FULL);
+    public static TypeFunPtr BOT   = make((byte)3,true,TEMPTY,Type.BOTTOM, TypeSet.FULL);
+    public static TypeFunPtr TEST  = make((byte)2,true,TINTMEM,TypeInteger.BOT, TypeSet.SET1);
+    public static TypeFunPtr TEST0 = make((byte)3,true,TINTMEM,TypeInteger.BOT, TypeSet.SET3);
+    public static TypeFunPtr MAIN  = make((byte)3,true,TINT   ,Type.BOTTOM, TypeSet.FULL); // Main can return anything
+    public static TypeFunPtr CALLOC= make((byte)3,true,TINTINT,TypeMemPtr .BOT, TypeSet.FULL);
     public static void gather(ArrayList<Type> ts) {
         ts.add(TEST);
         ts.add(TEST0);
         ts.add(BOT);
         ts.add(MAIN);
         ts.add(CALLOC);
-        ts.add(make((byte)2,false,TINT,TypeInteger.I32, XInt.SET1));
-        ts.add(make((byte)2,true ,TINT,TypeInteger.BOT, XInt.SET3));
+        ts.add(make((byte)2,false,TINT,TypeInteger.I32, TypeSet.SET1));
+        ts.add(make((byte)2,true ,TINT,TypeInteger.BOT, TypeSet.SET3));
         ts.add(make1((byte)2,true,
                      new Type[]{TypeInteger.BOT},
                      TypeInteger.BOT, 65));
@@ -148,7 +147,7 @@ public class TypeFunPtr extends TypeNil {
         if( nargs != args.length )
             args = nargs == 0 ? ARG_EMPTY : Arrays.copyOf(args,nargs);
 
-        return make(xmeet0(that), open, args, _ret.meet(that._ret), XInt.meet(_fidxs,that._fidxs));
+        return make(xmeet0(that), open, args, _ret.meet(that._ret), _fidxs.meet(that._fidxs));
     }
 
     static Type[] xmeet( Type[] ts0, Type[] ts1) {
@@ -160,7 +159,7 @@ public class TypeFunPtr extends TypeNil {
         return ts;
     }
 
-    @Override TypeFunPtr xdual() { return malloc(dual0(), !_open, xdual(_sig), _ret.dual(), XInt.dual(_fidxs)); }
+    @Override TypeFunPtr xdual() { return malloc(dual0(), !_open, xdual(_sig), _ret.dual(), _fidxs.dual()); }
     static Type[] xdual(Type[] ts) {
         Type[] dual = new Type[ts.length];
         for( int i=0; i<ts.length; i++ )
@@ -172,7 +171,7 @@ public class TypeFunPtr extends TypeNil {
         if( _dual!=null ) return dual();
         assert !_terned;
         Type[] sigs = new Type[_sig.length];
-        TypeFunPtr d = malloc(dual0(),!_open,sigs,null, XInt.dual(_fidxs));
+        TypeFunPtr d = malloc(dual0(),!_open,sigs,null, _fidxs.dual());
         (_dual = d)._dual = this; // Cross link duals
         // Return rdual
         d._ret = _ret._terned ? _ret.dual() : _ret.rdual();
@@ -190,9 +189,9 @@ public class TypeFunPtr extends TypeNil {
         return make((byte)3,_open,_sig,_ret,_fidxs);
     }
 
-    @Override public boolean isHigh() { return _nil <= 1 || (_nil==2 && _fidxs== XInt.EMPTY); }
+    @Override public boolean isHigh() { return _nil <= 1 || (_nil==2 && _fidxs== TypeSet.EMPTY); }
 
-    @Override public boolean _isConstant() { return (_nil==2 && XInt.isConstant(_fidxs)) || (_nil==3 && _fidxs== XInt.EMPTY); }
+    @Override public boolean _isConstant() { return (_nil==2 && _fidxs.isConstant()) || (_nil==3 && _fidxs== TypeSet.EMPTY); }
 
     @Override boolean _isFinal() { return true; }
     @Override TypeFunPtr _makeStorage() { return this; }
@@ -221,13 +220,13 @@ public class TypeFunPtr extends TypeNil {
     @Override public int log_size() { return 2; } // (1<<2)==4-byte pointers
 
     public Type arg(int i) { return _sig[i]; }
-    public int[] fidxs() { return _fidxs; }
+    public TypeSet fidxs() { return _fidxs; }
     public Type ret() { return _ret; }
     public int nargs() { return _sig.length; }
-    public int fidx() { return XInt.onlyBit(_fidxs); }
+    public int fidx() { return _fidxs.onlyBit(); }
     public int nfcns() {
-        if( XInt.isHigh(_fidxs) ) return Integer.MAX_VALUE; // Infinite choices
-        return XInt.bitCount(_fidxs);
+        if( !_fidxs.isFinite() ) return Integer.MAX_VALUE; // Infinite choices
+        return _fidxs.bitCount();
     }
 
 
@@ -254,23 +253,23 @@ public class TypeFunPtr extends TypeNil {
         } else {
             baos.write(TAGOFFS[_type] + 6 + (_nil==2 ? 0 : 1));
             baos.packed1(nargs());
-            XInt.packed(baos,_fidxs);
+            _fidxs.packed(baos);
         }
     }
     static TypeFunPtr packed( int tag, BAOS bais ) {
         if( tag < 6 ) {
             int fidx = bais.packed2();
-            return malloc((byte)2,true,new Type[tag],null, XInt.make(fidx));
+            return malloc((byte)2,true,new Type[tag],null, TypeSet.of(fidx));
         }
         byte nil = (byte)(tag==6 ? 2 : 3);
         int nargs = bais.packed1();
-        int[] fidxs = XInt.packed(bais);
+        TypeSet fidxs = TypeSet.unpack(bais);
         return malloc(nil,true,new Type[nargs],null,fidxs);
     }
 
     @Override
     int hash() {
-        long hash = _ret.hashCode() ^ XInt.hash(_fidxs) ^ super.hash();
+        long hash = _ret.hashCode() ^ _fidxs.hashCode() ^ super.hash();
         for( Type arg : _sig )
             hash = hash*19 ^ arg.hashCode();
         return Utils.fold(hash);
@@ -334,7 +333,7 @@ public class TypeFunPtr extends TypeNil {
     }
     String printFIDX() {
         String tilde = isHigh() ? "~" : "";
-        String fidx = XInt.str(_fidxs);
+        String fidx = _fidxs.str();
         return tilde+fidx;
     }
 

@@ -28,7 +28,7 @@ public class GlobalEscapeNode extends Node {
                 // private initializers. Its arguments are unavailable here.
                 if( fun._type==Type.CONTROL )
                     for( int fidx : fun.summary()._classDependencyFIDXs )
-                        if( fidx!=0 ) xmem = xmem.makeFrom(XInt.meet(xmem._escFs,XInt.make(fidx)),xmem._escAs);
+                        if( fidx!=0 ) xmem = xmem.makeFrom(xmem._escFs.meet(TypeSet.of(fidx)),xmem._escAs);
             }
         return xmem;
     }

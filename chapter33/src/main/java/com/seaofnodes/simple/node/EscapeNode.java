@@ -93,8 +93,8 @@ public class EscapeNode extends TypeNode {
         // edge, not publication to unknown callers. Keep the public escape sets.
         if( _borrow )
             return TypeMem.make(fld._alias,t,false,false,false,mpub._escFs,mpub._escAs);
-        int[] fidxes  = XInt.meet(mpriv._escFs, mpub._escFs);
-        int[] aliases = XInt.meet(mpriv._escAs, mpub._escAs);
+        TypeSet fidxes  = mpriv._escFs.meet(mpub._escFs);
+        TypeSet aliases = mpriv._escAs.meet(mpub._escAs);
         // Keep escapes from the actual private value before narrowing it to
         // the declaration. Selecting its Store from a MemMerge must preserve
         // this result, including Scalar.BOT's unknown pointer escapes.
