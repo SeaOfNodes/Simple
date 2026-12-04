@@ -93,14 +93,13 @@ public class EscapeNode extends TypeNode {
         // edge, not publication to unknown callers. Keep the public escape sets.
         if( _borrow )
             return TypeMem.make(fld._alias,t,false,false,false,mpub._escFs,mpub._escAs);
-        TypeSet fidxes  = mpriv._escFs.meet(mpub._escFs);
-        TypeSet aliases = mpriv._escAs.meet(mpub._escAs);
-        // Keep escapes from the actual private value before narrowing it to
-        // the declaration. Selecting its Store from a MemMerge must preserve
-        // this result, including Scalar.BOT's unknown pointer escapes.
-        TypeMem defaults = CodeGen.CODE._phase.ordinal()<CodeGen.Phase.Opto.ordinal() ? TypeMem.BOT : mpub;
-        return TypeMem.make(fld._alias, t, false, false, fld._final, fidxes, aliases)
-            .escapesFrom(tpriv,defaults).escapesFrom(t,defaults);
+        // Publish this field's value, bounded by its declaration. The private
+        // aggregate's escapes include other fields, and selecting an alias
+        // from it can expose a weaker scalar/escape bound. Neither changes
+        // which values this field can hold. Opaque referents contribute the
+        // identities already available in public memory.
+        return TypeMem.make(fld._alias,t,false,false,fld._final,mpub._escFs,mpub._escAs)
+            .escapesFrom(t,mpub);
     }
 
     @Override public Node idealize() {
