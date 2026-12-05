@@ -26,6 +26,8 @@ abstract public class Opto {
     // get a fairly precise set of Call Graph edges between CallNodes and
     // FunNodes.
     public static void opto(CodeGen code) {
+        for( Type t : Parser.TYPES.values() )
+            if( t instanceof TypeStruct ts ) code.recordPublicAliases(ts);
         TypeSet foreign = code._fidxs.foreign();
         for( int fidx : code._externFunc.keySet() ) foreign = foreign.with(fidx);
         code._start._foreign = TypeMem.START.makeFrom(foreign,code._aliases.foreign());
@@ -235,7 +237,7 @@ abstract public class Opto {
             count++;
             Type oval = n._type, nval = n.compute();
             if( n instanceof CLInitNode init ) init.link();
-            // A nonreturning summary can still call other functions. Use entry
+            // A non-returning summary can still call other functions. Use entry
             // reachability, not its returned control, even if nval is unchanged.
             if( n instanceof SummaryNode summary && !summary.in(0)._type.isHigh() )
                 summary.linkCallees();

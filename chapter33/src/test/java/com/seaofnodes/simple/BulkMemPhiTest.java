@@ -6,10 +6,32 @@ import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.type.TypeMem;
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeSet;
+import com.seaofnodes.simple.type.TypeStruct;
+import com.seaofnodes.simple.type.Field;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class BulkMemPhiTest {
+    @Test public void testHighMemoryArmKeepsEscapeBound() {
+        CodeGen code = new CodeGen("");
+        code._phase = CodeGen.Phase.Lower;
+        code.recordPublicAliases(TypeStruct.make("Visible",false,Field.make("method",Type.BOTTOM,55,true)));
+        Node defaults = code.con(TypeMem.START);
+        Node method = code.con(TypeMem.make(55,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
+        MemMergeNode fields = new MemMergeNode(null,defaults);
+        fields.alias(55,method);
+        fields.init();
+        Node ctrl = new CProjNode(code._start,0,"Ctrl").init();
+        NeverNode never = new NeverNode(1.2f,ctrl).init();
+        RegionNode region = new RegionNode(null,null,
+            new CProjNode(never,0,"True").init(),
+            new CProjNode(never,1,"False").init()).init();
+        BulkMemPhiNode bulk = new BulkMemPhiNode("$mem",region,fields,code.con(Type.TOP)).init();
+        MemMergeNode split = (MemMergeNode)bulk.idealize();
+        assertTrue("Splitting a synthetic exit must not widen memory",split._type.isa(bulk._type));
+        assertSame(TypeSet.of(4),((TypeMem)split.alias(55)._type)._escFs);
+    }
+
     @Test public void testUnescapedSliceKeepsItsOwnEscapes() {
         CodeGen code = new CodeGen("");
         code._phase = CodeGen.Phase.Lower;
@@ -18,7 +40,8 @@ public class BulkMemPhiTest {
         MemMergeNode fields = new MemMergeNode(null,defaults);
         fields.alias(55,method);
         fields.init();
-        assertSame("The bulk excludes this unescaped field",TypeMem.START,fields._type);
+        assertSame("A private unescaped slice does not publish its contents",
+                   TypeSet.EMPTY,((TypeMem)fields._type)._escFs);
         Node ctrl = new CProjNode(code._start,0,"Ctrl").init();
         Node iff = new IfNode(ctrl,code.con(TypeInteger.BOOL)).init();
         RegionNode region = new RegionNode(null,null,
@@ -31,6 +54,24 @@ public class BulkMemPhiTest {
                    precise.compute().isa(precise._type));
         precise.peephole();
         assertTrue(((TypeMem)precise._type)._escFs.contains(4));
+    }
+
+    @Test public void testPublicOrReachableSlicePublishesContents() {
+        CodeGen code = new CodeGen("");
+        code._phase = CodeGen.Phase.Opto;
+        code.recordPublicAliases(TypeStruct.make("Visibility",false,
+            Field.make("method",Type.BOTTOM,55,true),Field.make("_method",Type.BOTTOM,56,true)));
+        for( int alias : new int[]{55,56} ) {
+            Node method = code.con(TypeMem.make(alias,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
+            for( boolean reachable : new boolean[]{false,true} ) {
+                Node defaults = code.con(TypeMem.START.makeFrom(TypeSet.EMPTY,reachable ? TypeSet.of(alias) : TypeSet.EMPTY));
+                MemMergeNode fields = new MemMergeNode(null,defaults);
+                fields.alias(alias,method);
+                fields.init();
+                assertEquals(alias==55 || reachable,((TypeMem)fields._type)._escFs.contains(4));
+                assertTrue(((TypeMem)fields.alias(alias)._type)._escFs.contains(4));
+            }
+        }
     }
 
     // Reduced from Capitalize's Lower-phase failure. A precise MemMerge slot

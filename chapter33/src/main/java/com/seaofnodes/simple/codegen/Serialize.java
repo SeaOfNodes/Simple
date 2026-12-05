@@ -427,8 +427,10 @@ public class Serialize {
         elf._clz = (TypeStruct)types[1/*skip zero*/];
         assert elf._clz._name==strs[1/*skip null ptr*/];
         for( Type type : types )
-            if( type instanceof TypeStruct ts )
+            if( type instanceof TypeStruct ts ) {
                 installType(ts);
+                code.recordPublicAliases(ts);
+            }
         for( Type type : types ) {
             if( !(type instanceof TypeStruct ts) || !TypeStruct.startsClzPrefix(ts._name) )
                 continue;

@@ -295,6 +295,18 @@ public class CodeGen {
     public final GlobalBits _aliases = new GlobalBits();
     public int alias(String clz) { return _aliases.next(clz); }
 
+    // Field visibility is independent of whether an instance has escaped.
+    // Seed from closed declarations before Opto, and extend when importing.
+    private final BitSet _publicAliases = new BitSet();
+    public void recordPublicAliases(TypeStruct ts) {
+        for( Field fld : ts._fields )
+            if( fld._alias>1 && fld._fname.charAt(0)!='_' && !ts.hiddenInit(fld) )
+                _publicAliases.set(fld._alias);
+    }
+    public boolean publicAlias(int alias) {
+        return (_phase==null || _phase.ordinal()<Phase.Opto.ordinal()) || _publicAliases.get(alias);
+    }
+
     // C storage has one global alias per symbol, including across object files.
     public int externAlias(String name) { return _aliases.next("C:"+name,GlobalBits.RESERVED); }
 

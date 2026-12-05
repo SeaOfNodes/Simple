@@ -7,6 +7,28 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class EscapeFlowTest {
+    @Test public void testLocalLinkedListEscapeMonotonicity() {
+        CodeGen code = new CodeGen(
+"""
+{
+    struct _LLI {
+        _LLI? next;
+        i64 i;
+        new _LLI = { _LLI? n, i64 ii -> next=n; i=ii; };
+    };
+    _LLI? !head = null;
+    while( arg-- ) {
+        head = new _LLI(head,arg);
+    }
+    int sum = 0;
+    for( var ptr = head; ptr; ptr = ptr.next )
+        sum += ptr.i;
+    return sum;
+}
+""").driver(CodeGen.Phase.FinalizeIR);
+        assertEquals("45",Eval2.eval(code,10));
+    }
+
     @Test public void testFieldPublicationSelectsValue() {
         CodeGen code = new CodeGen("return 0;").parse();
         TypeFunPtr callback = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOT,7);

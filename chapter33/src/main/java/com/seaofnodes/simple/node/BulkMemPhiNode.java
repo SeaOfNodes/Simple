@@ -231,7 +231,7 @@ public class BulkMemPhiNode extends PhiNode {
     private boolean readySlice(Node precise) {
         TypeMem mem = (TypeMem)_type;
         TypeMem part = (TypeMem)precise._type;
-        if( !mem._escAs.contains(part._alias) || mem.meet(part).isa(mem) ) return true;
+        if( (!CodeGen.CODE.publicAlias(part._alias) && !mem._escAs.contains(part._alias)) || mem.meet(part).isa(mem) ) return true;
         precise.setType(precise.compute());
         if( mem.meet(precise._type).isa(mem) ) return true;
         addDep(precise);
@@ -259,11 +259,11 @@ public class BulkMemPhiNode extends PhiNode {
         mphi = new MemPhiNode(ScopeNode.memName(alias),alias);
         mphi.addDef(region());
         // Due to cycles, must set before calling peephole
-        // An escaped slice must preserve the bulk Phi's established bound.
-        // An unescaped slice was excluded from that summary: include the
+        // A public or reachable slice must preserve the bulk Phi's bound.
+        // A private unescaped slice was excluded from that summary: include the
         // facts hidden in predecessor slices before wiring any cyclic Phis.
         TypeMem old = (TypeMem)_type;
-        if( !old._escAs.contains(alias) )
+        if( !CodeGen.CODE.publicAlias(alias) && !old._escAs.contains(alias) )
             old = (TypeMem)old.meet(sliceBound(this,alias,new BitSet()));
         mphi.setType(TypeMem.make(alias,old._t,old._one,old._clz,false,old._escFs,old._escAs));
         for( int i=1; i<nIns(); i++ )
@@ -271,7 +271,7 @@ public class BulkMemPhiNode extends PhiNode {
         return CodeGen.CODE.add(mphi);
     }
 
-    // A bulk summary ignores unescaped slots in MemMerge inputs. Follow the
+    // A bulk summary ignores private unescaped slots in MemMerge inputs. Follow the
     // same slots that splitting will expose, including across loop backedges.
     // A visited cycle contributes TOP; its incoming definitions supply the bound.
     private static TypeMem sliceBound(Node mem, int alias, BitSet visit) {
@@ -285,7 +285,9 @@ public class BulkMemPhiNode extends PhiNode {
                 bound = (TypeMem)bound.meet(sliceBound(bulk.in(i),alias,visit));
             return bound;
         }
-        return mem._type instanceof TypeMem bound ? bound : TypeMem.BOT;
+        // Synthetic Never exits supply TOP, which contributes no memory facts.
+        return mem._type instanceof TypeMem bound ? bound :
+            mem._type.isHigh() ? TypeMem.TOP : TypeMem.BOT;
     }
 
     MemPhiNode _findPhi(int alias) {
