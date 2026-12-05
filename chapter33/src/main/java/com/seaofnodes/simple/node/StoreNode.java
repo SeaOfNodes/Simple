@@ -251,8 +251,8 @@ public class StoreNode extends MemOpNode {
         Field fld = obj.field(_name);
         if( fld == null || fld._t == null )
             return 0;
-        if( fld._t == Type.BOTTOM )
-            return 0; // Store into a final field
+        // Broad inferred declarations still reserve full-width slots. Match
+        // TypeStruct's layout rather than leaving these Stores unsized.
         assert fld._t != Type.TOP;
         // Freshly parsed field stores retain the declaring structure on their
         // symbolic offset even after the pointer's flow type sharpens.

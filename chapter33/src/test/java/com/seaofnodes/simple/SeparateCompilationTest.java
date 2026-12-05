@@ -10,6 +10,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SeparateCompilationTest {
+    @Test public void testInferredImportedFieldStoreWidth() throws Exception {
+        Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"inferred-store-");
+        new CodeGen(null,lib.toString(),null,"Library",
+            "val number_noInline={ -> 7; };",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        var paths=new Ary<>(new String[]{lib.toString()});
+        String src="""
+            struct Box { var value=Library.number_noInline(); };
+            val b=new Box;
+            b.value=4294967297;
+            return b.value;
+            """;
+        CodeGen code=new CodeGen(null,lib.toString(),paths,"Client",src,123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.TypeCheck);
+        assertEquals("4294967297",Eval2.eval(code,0));
+        TestC.run(src.replace("return b.value;","return b.value!=4294967297;"),
+            "inferred_import_store",paths,TestC.CALL_CONVENTION,null,null,"",-1);
+    }
+
     @Test public void testImportedNestedTypeOnlyReference() throws Exception {
         Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"nested-type-");
         new CodeGen(null,lib.toString(),null,"Library",

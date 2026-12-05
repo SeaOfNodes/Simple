@@ -3,7 +3,8 @@ package com.seaofnodes.simple;
 import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.util.WorkList;
-import com.seaofnodes.simple.type.TypeInteger;
+import com.seaofnodes.simple.type.*;
+import com.seaofnodes.simple.parser.Parser;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.Test;
@@ -11,6 +12,19 @@ import static org.junit.Assert.*;
 
 /** Regressions for the independent compiler fixes introduced in this chapter. */
 public class Chapter33Test {
+    @Test public void testBroadFieldStoreMatchesLayout() {
+        CodeGen code=new CodeGen("return 0;").driver(CodeGen.Phase.FinalizeIR);
+        int alias=code.alias("Test");
+        TypeStruct ts=TypeStruct.make("Test.Broad",false,Field.make("value",Type.BOTTOM,alias,false));
+        Parser.TYPES.put(ts._name,ts);
+        Node ptr=code.con(TypeMemPtr.make(ts));
+        StoreNode store=new StoreNode(null,"value",alias,Type.BOTTOM,null,
+            code.con(TypeMem.make(alias,Type.BOTTOM)),ptr,code.con(ts.offset(0)),code.con(4294967297L),false).init();
+        store.idealize();
+        assertEquals("A broad declaration still reserves a complete storage slot",
+                     ts.offset(1)-ts.offset(0),store.storeSize());
+    }
+
     @Test public void testWorkListRequeueAndTraversal() {
         CodeGen code = new CodeGen("return arg;").parse();
         Node arg = code.expr();
