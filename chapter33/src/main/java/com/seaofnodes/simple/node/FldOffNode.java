@@ -31,7 +31,7 @@ public class FldOffNode extends TypeNode {
     }
 
     @Override public Type compute() {
-        return Type.BOTTOM;
+        return TypeInteger.BOT;
     }
 
     @Override public Node idealize() {

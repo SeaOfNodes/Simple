@@ -78,7 +78,7 @@ public class CallEndTest {
                 // with its data parameter, not share it with the old body.
                 FldOffNode off = new FldOffNode(fun.parm(3),"<<",null).init();
                 fun.ret().setDef(2,off);
-                assertSame(Type.BOTTOM,off._type);
+                assertSame(TypeInteger.BOT,off._type);
                 assertTrue("Unresolved field offset belongs to the function",fun.body().get(off._nid));
                 return;
             }

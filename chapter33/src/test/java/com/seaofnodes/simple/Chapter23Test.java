@@ -252,7 +252,7 @@ return (a && sq_noInline(0))
 
 
     @Test
-    public void testFRefFields() {
+    public void testFRefFields() throws IOException {
         String src = """
 // A hypothetical scanner class
 struct _Scan {
@@ -279,7 +279,8 @@ return _s.peek('q');
         CodeGen code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
         assertEquals("return Phi(Region,0,1);", code.print());
         assertEquals("1", Eval2.eval(code, 0));
-        testCPU(src,"x86_64_v2", "win64",23,null);
+        testCPU(src,"x86_64_v2", "win64",31,null);
+        TestC.runSF(src.replace("return _s.peek('q');","return _s.peek('q') != 1;"),"frefFields","",-1);
     };
 
     @Test
