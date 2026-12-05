@@ -10,6 +10,47 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SeparateCompilationTest {
+    @Test public void testImportedNestedTypeOnlyReference() throws Exception {
+        Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"nested-type-");
+        new CodeGen(null,lib.toString(),null,"Library",
+            "struct Box { i64 x=42; };",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        var paths=new Ary<>(new String[]{lib.toString()});
+        // No expression mentions Library: only this parameter requests its type table.
+        CodeGen code=new CodeGen(null,lib.toString(),paths,"Client",
+            "val read_noInline={ Library.Box b -> b.x; }; return 0;",123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.TypeCheck);
+        assertEquals("0",Eval2.eval(code,0));
+        for( String name : new String[]{"Library.Missing"} ) {
+            try {
+                new CodeGen(null,lib.toString(),paths,"Client",
+                    "val read_noInline={ "+name+" b -> b.x; }; return 0;",123,true,TypeInteger.BOT)
+                    .driver(CodeGen.Phase.TypeCheck);
+                fail("Accepted nonexistent nested type "+name);
+            } catch( com.seaofnodes.simple.parser.Parser.ParseException expected ) {
+                assertTrue(expected.getMessage(),expected.getMessage().contains("Unknown type"));
+            }
+        }
+    }
+
+    @Test public void testNestedTypeInAnotherSourceUnit() throws Exception {
+        Path root=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"nested-source-");
+        Files.createDirectories(root.resolve("Main"));
+        Files.writeString(root.resolve("Main/Library.smp"),"struct Box { i64 x=42; };");
+        CodeGen code=new CodeGen(root.toString(),root.resolve("obj").toString(),null,"Main",
+            "val read_noInline={ Library.Box b -> b.x; }; return 0;",123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.TypeCheck);
+        assertEquals("0",Eval2.eval(code,0));
+        try {
+            new CodeGen(root.toString(),root.resolve("obj").toString(),null,"Main",
+                "val read_noInline={ Library.Missing b -> b.x; }; return 0;",123,true,TypeInteger.BOT)
+                .driver(CodeGen.Phase.TypeCheck);
+            fail("The owning file exists, but it does not define Missing");
+        } catch( com.seaofnodes.simple.parser.Parser.ParseException expected ) {
+            assertTrue(expected.getMessage(),expected.getMessage().contains("Unknown type"));
+        }
+    }
+
     @Test public void testSparseWideMemoryImport() throws Exception {
         Path build=Path.of("build/objs/separate");
         Files.createDirectories(build);

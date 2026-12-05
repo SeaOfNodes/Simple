@@ -1,6 +1,7 @@
 package com.seaofnodes.simple.codegen;
 
 import com.seaofnodes.simple.parser.Parser;
+import com.seaofnodes.simple.parser.Lexer;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.print.*;
 import com.seaofnodes.simple.type.*;
@@ -28,6 +29,7 @@ public abstract class ParseAll {
     private static final Ary<CompUnit> WORK = new Ary<>(CompUnit.class);
 
     private static final Ary<CompUnit> NEEDS_LOAD = new Ary<>(CompUnit.class);
+    private static final HashMap<String,Lexer> REQUIRED_TYPES = new HashMap<>();
 
     // Return a compilation unit (cached or new).  If new, it does not necessarily
     // need to be compiled.
@@ -88,6 +90,7 @@ public abstract class ParseAll {
     private static void parseAll(CodeGen code, CompUnit cunit) {
         WORK.clear();           // Cleanup from prior tests
         NEEDS_LOAD.clear();
+        REQUIRED_TYPES.clear();
         // Prime the pump with the first CompUnit
         enqueue(cunit);
         // Work through all unparsed compilation units and parse
@@ -115,6 +118,9 @@ public abstract class ParseAll {
         TypeStruct[] tss = Type.closeOver(ary.asAry(),Parser.TYPES);
         for( TypeStruct ts : tss )
             Parser.TYPES.put(ts._name,ts);
+        for( var required : REQUIRED_TYPES.entrySet() )
+            if( !(Parser.TYPES.get(required.getKey()) instanceof TypeStruct ts) || ts._fref )
+                throw Parser.error("Unknown type '"+required.getKey()+"'",required.getValue());
         for( CompUnit cu : code._compunits.values() )
             if( cu._ext==null )
                 cu._clz = (TypeStruct)Parser.TYPES.get(TypeStruct.addClzPrefix(cu._cname));
@@ -156,9 +162,11 @@ public abstract class ParseAll {
             if( Parser.TYPES.get(typeName) instanceof TypeStruct ts && !ts._fref ) continue;
             try {
                 CompUnit xcunit = findRequiredType(code,cunit,typeName);
-                if( xcunit != null )
+                if( xcunit != null ) {
                     cunit.addDep(xcunit);
-                else
+                    if( !typeName.equals(xcunit._cname) || (xcunit._obj!=null && xcunit._src==null) )
+                        REQUIRED_TYPES.putIfAbsent(typeName,required.getValue());
+                } else
                     throw Parser.error("Unknown type '"+typeName+"'",required.getValue());
             } catch( IOException ioe ) {
                 throw new RuntimeException(ioe);
@@ -175,7 +183,16 @@ public abstract class ParseAll {
             if( xcunit != null )
                 return xcunit;
         }
-        return findCUnitExternalSimple(code,typeName);
+        // A nested struct is declared inside its owning object; it need not
+        // have its own compilation-unit symbol. Validate the complete name
+        // after the owner's declarations have been loaded and closed.
+        for( String name=typeName; ; ) {
+            CompUnit cu = findCUnitExternalSimple(code,name);
+            if( cu!=null ) return cu;
+            int dot = name.lastIndexOf('.');
+            if( dot<0 ) return null;
+            name = name.substring(0,dot);
+        }
     }
 
     // Load the public symbols for this CompUnit, and add dependent CompUnits to the NEEDS_LOAD list.
