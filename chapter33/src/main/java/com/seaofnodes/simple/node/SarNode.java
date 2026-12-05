@@ -30,9 +30,9 @@ public class SarNode extends ArithNode {
             int shift = (int)(i.value()&63);
             if( shift==0 ) return lhs;
             // A value already in the signed range needs no further extension.
-            if( lhs instanceof ShlNode && lhs.in(2)._type instanceof TypeInteger j &&
+            if( lhs instanceof ShlNode && addDep(lhs.in(2))._type instanceof TypeInteger j &&
                 j.isConstant() && (j.value()&63)==shift ) {
-                Node value = lhs.in(1);
+                Node value = addDep(lhs.in(1));
                 if( value._type instanceof TypeInteger && value._type==_type )
                     return value;
             }

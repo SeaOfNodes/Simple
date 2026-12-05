@@ -37,8 +37,9 @@ public class GlobalAssignmentTest {
             val constructed=new Writer(13);
             if( value!=13 || constructed.seen!=13 ) return 8;
             val initialized=new InitWriter;
-            // Default expressions run at declaration time, not per instance.
-            if( value!=13 || initialized.seen!=17 ) return 9;
+            // Default expressions run in the instance initializer, including
+            // their writes to class fields.
+            if( value!=17 || initialized.seen!=17 ) return 9;
             return 0;
         };
         return main();
@@ -46,7 +47,29 @@ public class GlobalAssignmentTest {
 
     @Test public void storesGlobalMemory() throws Exception {
         assertEquals("0",Eval2.eval(new CodeGen(SOURCE).driver(CodeGen.Phase.TypeCheck),0));
-        TestC.runSF(SOURCE,"global_assignment","",-1);
+        // The native entry calls main itself, after initializing the class.
+        TestC.runSF(SOURCE.replace("return main();",""),"global_assignment","",-1);
+    }
+
+    @Test public void initializerHelpersShareMemory() throws Exception {
+        String src="""
+            int value=7;
+            val read_noInline={ -> value; };
+            val write_noInline={ int n -> value=n; return value; };
+            int first=read_noInline();
+            value=9;
+            int second=read_noInline();
+            int returned=write_noInline(11);
+            int third=value;
+            if( first!=7 || second!=9 || returned!=11 || third!=11 ) return 1;
+            for( int i=0; i<3; i++ ) {
+                value+=2;
+                if( read_noInline()!=13+2*i ) return 2;
+            }
+            return value!=17;
+            """;
+        assertEquals("0",Eval2.eval(new CodeGen(src).driver(CodeGen.Phase.TypeCheck),0));
+        TestC.runSF(src,"initializer_helpers","",-1);
     }
 
     @Test public void rejectsFinalGlobal() {

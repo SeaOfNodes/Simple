@@ -294,13 +294,16 @@ return a;""");
     public void testIfMerge2() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a=arg+1;
 int b=arg+2;
 if( arg==1 )
     b=b+a;
 else
     a=b+1;
-return a+b;""");
+return a+b;
+}
+""");
         code.driver(Phase.LocalSched,"x86_64_v2", "SystemV");
         assertEquals("return (add,(sari,(shli,(inc,Phi(Region,arg,(sari,(shli,(addi,arg))))))),(sari,(shli,(add,Phi(Region,(sari,(shli,(inc,arg))),2),Phi(Region,sari,arg)))));", code.print());
     }

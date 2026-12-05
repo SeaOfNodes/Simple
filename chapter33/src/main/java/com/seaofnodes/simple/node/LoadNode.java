@@ -98,13 +98,13 @@ public class LoadNode extends MemOpNode {
             t = mem._alias==_alias ? mem._t : actual==null ? TypeScalar.BOT : actual._t;
         } else if( mem._alias==_alias )
             t = t.join(mem._t);
-        // A final method's identity comes from its declaration, not from an
-        // unknown outside writer. It remains callable on a local object even
-        // when that function has never escaped to outside code.
+        // Final function fields retain their declared targets, including a
+        // choice between several private functions. Outside memory cannot
+        // overwrite them or remove targets which have not escaped.
         if( !mem._one ) {
             Type declared = Parser.TYPES.get(tmp._obj._name);
             Field field = declared instanceof TypeStruct obj ? obj.field(_name) : null;
-            if( !(field != null && field._final && field._t instanceof TypeFunPtr fun && fun.isConstant()) )
+            if( !(field != null && field._final && field._t instanceof TypeFunPtr) )
                 t = mem.outside(t);
         }
         // Store forwarding is also a value fact during SCCP. Waiting for the
@@ -143,7 +143,7 @@ public class LoadNode extends MemOpNode {
         // Null checks are handled by types. Array elements retain control for
         // range checks, but reading an array's length has no index to check.
         if( in(0)!=null && ptr._type instanceof TypeMemPtr tmp &&
-            (!tmp._obj.isAry() || _name.equals("#")) ) {
+            (!tmp._obj.isAry() || _name=="#") ) {
             setDef(0,null);
             return this;
         }
@@ -154,7 +154,8 @@ public class LoadNode extends MemOpNode {
             (fld=tmp._obj.field(_name)) != null &&
             _alias != fld._alias) {
             assert _alias==1 || _alias == fld._alias;
-            assert !tmp._obj._open && !tmp._obj._fref;
+            // Field aliases are fixed as declarations are discovered; the
+            // containing initializer can still be open at this point.
             unlock();           // Alias participates in GVN semantics
             _alias = fld._alias;
             return this;
@@ -166,7 +167,7 @@ public class LoadNode extends MemOpNode {
         // Whole-memory parameters lose individual alias types. Recover the
         // class flag from every caller without moving a load across a call.
         // SCCP must have finished discovering callers before we remove it.
-        if( "$init".equals(_name) && ptr._type instanceof TypeMemPtr clz &&
+        if( _name=="$init" && ptr._type instanceof TypeMemPtr clz &&
             TypeStruct.startsClzPrefix(clz._obj._name) &&
             CodeGen.CODE._phase.ordinal()>=CodeGen.Phase.IterPostOpto.ordinal() &&
             classInitialized(mem,new BitSet()) )
@@ -207,7 +208,7 @@ public class LoadNode extends MemOpNode {
         //   val = ptr.x;                   ptr.x = val;
         if( mem() instanceof PhiNode memphi && !(memphi instanceof ParmNode) &&
             (memphi instanceof MemPhiNode || (memphi._type instanceof TypeMem tm && tm._one)) &&
-            memphi.region()._type == Type.CONTROL && memphi.nIns()== 3 &&
+            memphi.region()._type == Type.CONTROL && memphi.nIns()>2 &&
             // Retain control on both copies only if it dominates both paths.
             // The Region itself, or a later range check, cannot move to its inputs.
             (in(0)==null || cfg0().domLCA(memphi.region().idom(this),this)==cfg0()) &&
@@ -220,8 +221,10 @@ public class LoadNode extends MemOpNode {
             // is also loop invariant. A pointer Phi may select another object.
             Node stop = memphi.region() instanceof LoopNode &&
                 !(ptr instanceof PhiNode p && p.region()==memphi.region()) ? memphi : null;
-            if( find(memphi.in(2),ptr,stop,new BitSet())!=null ||
-                (!(memphi.region() instanceof LoopNode) && find(memphi.in(1),ptr,null,new BitSet())!=null) ) {
+            boolean folds = false;
+            for( int i=memphi.region() instanceof LoopNode ? 2 : 1; i<memphi.nIns(); i++ )
+                folds |= find(memphi.in(i),ptr,stop,new BitSet())!=null;
+            if( folds ) {
                 // Integer loop Phis widen to i64. Keep the load's declared
                 // width at the result, as for ordinary typed loop variables.
                 if( _type instanceof TypeInteger && !declaredType().isa(_type) ) return null;
@@ -232,7 +235,8 @@ public class LoadNode extends MemOpNode {
                     phi.addDef(load(memphi.in(i),p,stop,phi));
                 }
                 CodeGen.CODE.add(phi.unkeep());
-                return _type instanceof TypeInteger ? new ConvertNode(declaredType(),phi) : phi;
+                Node value = phi.peephole();
+                return _type instanceof TypeInteger ? new ConvertNode(declaredType(),value) : value;
             }
         }
 
@@ -302,8 +306,8 @@ public class LoadNode extends MemOpNode {
                 // Alias 1 is still unresolved, not a proven different field.
                 if( st._alias==1 ) return null;
                 addDep(st.ptr());
-                if( alias==st._alias && (ptr==address(st.ptr()) || ptr==address(st.nnptr())) &&
-                    (!_name.equals("[]") && _name.equals(st._name) || off()==st.off() ||
+                if( alias==st._alias && (sameAddress(ptr,address(st.ptr())) || sameAddress(ptr,address(st.nnptr()))) &&
+                    (_name!="[]" && _name==st._name || off()==st.off() ||
                      addDep(off())._type.isConstant() && off()._type==addDep(st.off())._type) ) {
                     // Forwarding must preserve the pointer type already seen
                     // by users: completion, read-only view, and recursive shape.
@@ -316,6 +320,7 @@ public class LoadNode extends MemOpNode {
                     // A full-width load cannot narrow the forwarded value.
                     if( declaredType() instanceof TypeInteger ti && ti.log_size()==3 &&
                         !addDep(st.val())._type.isa(expected) ) return null;
+                    if( expected instanceof TypeFloat && !addDep(st.val())._type.isa(expected) ) return null;
                     return st;
                 }
                 if( (external || alias==st._alias) && (external || !neverAlias(ptr,address(st.ptr()))) &&
@@ -373,10 +378,10 @@ public class LoadNode extends MemOpNode {
                 return CodeGen.CODE.add(phi.unkeep().peephole());
             }
             Node fold=folded(win);
-            if( fold!=null ) return fold.peephole();
+            if( fold!=null ) return fold._type==null ? fold.peephole() : fold;
         }
         LoadNode ld=new LoadNode(_loc,_name,_alias,in(0),mem,ptr,off());
-        return ld.peephole();
+        return ld.init();
     }
 
     // Type views preserve the address. Keep the actual Load pointer qualified
@@ -398,6 +403,14 @@ public class LoadNode extends MemOpNode {
         return ptr;
     }
 
+    // A class has one address even while parsing extends its declared shape.
+    // Constants for successive shapes need not yet have the same GVN node.
+    private static boolean sameAddress(Node a, Node b) {
+        return a==b || a._type instanceof TypeMemPtr x && b._type instanceof TypeMemPtr y &&
+            x._one && y._one && x.notNull() && y.notNull() &&
+            TypeStruct.startsClzPrefix(x._obj._name) && x._obj._name==y._obj._name;
+    }
+
     private static boolean neverAlias( Node ptr1, Node ptr2 ) {
         return ptr1.in(0) != ptr2.in(0) &&
             // Unrelated allocations
@@ -406,6 +419,9 @@ public class LoadNode extends MemOpNode {
     }
 
     private static boolean hoistPtr(Node ptr, PhiNode memphi ) {
+        // Constants are available in every function; their Start input is a
+        // graph-walking edge, not a control dependence.
+        if( ptr.isConst() ) return true;
         // Can I hoist ptr above the Region?
         if( !(memphi.region() instanceof RegionNode r) )
             return false;       // Dead or dying Region/Phi
@@ -445,6 +461,7 @@ public class LoadNode extends MemOpNode {
         // A typed load can already know its width while the stored value is
         // still unresolved. Do not replace it with an untyped shift/and chain.
         if( !(val._type instanceof TypeInteger) ) { addDep(val); return null; }
+        if( addDep(val)._type.isa(ti) ) return val;
         if( ti._min==0 )        // Unsigned
             return new AndNode(null,val,con(ti._max));
         // Signed extension

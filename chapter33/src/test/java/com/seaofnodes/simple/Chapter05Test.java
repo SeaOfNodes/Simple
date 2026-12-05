@@ -58,13 +58,16 @@ else
     public void testIfMergeB() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a=arg+1;
 int b=0;
 if( arg==1 )
     b=a;
 else
     b=a+1;
-return a+b;""");
+return a+b;
+}
+""");
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return ((((Phi(Region,arg,(((arg+1)<<32)>>32))+1)<<32)>>32)+Sar);", code.print());
     }
@@ -73,13 +76,16 @@ return a+b;""");
     public void testIfMerge2() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a=arg+1;
 int b=arg+2;
 if( arg==1 )
     b=b+a;
 else
     a=b+1;
-return a+b;""");
+return a+b;
+}
+""");
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return ((((Phi(Region,arg,(((arg+2)<<32)>>32))+1)<<32)>>32)+(((Phi(Region,(((arg+1)<<32)>>32),2)+Phi(Region,Sar,arg))<<32)>>32));", code.print());
     }
@@ -108,6 +114,7 @@ return a;
     public void testMerge4() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a=0;
 int b=0;
 if( arg )
@@ -115,6 +122,7 @@ if( arg )
 if( arg==0 )
     b=2;
 return arg+a+b;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         String ir = code.print();
@@ -127,12 +135,14 @@ return arg+a+b;
     public void testMerge5() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a=arg==2;
 if( arg==1 )
 {
     a=arg==3;
 }
 return a;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return (arg==Phi(Region,3,2));", code.print());

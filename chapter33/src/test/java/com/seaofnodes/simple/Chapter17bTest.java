@@ -482,10 +482,12 @@ return sum;
     @Test
     public void testFor1() {
         CodeGen code = new CodeGen("""
+{ // Local SSA regression; file-level bindings are class fields.
 int sum=0, i=0;
 for( ; i<arg; i++ )
     sum += i;
 return sum;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return Phi(Loop,0,(((Phi_sum+Phi(Loop,0,(((Phi_i+1)<<32)>>32)))<<32)>>32));", code.print());
@@ -588,7 +590,8 @@ for( ; ptr; ptr = ptr.next )
 return sum;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("return Phi(Loop,0,(((Phi_sum+.i)<<32)>>32));", code.print());
+        // Class fields can retain constructor bodies; inspect this entry's return.
+        assertEquals("return Phi(Loop,0,(((Phi_sum+.i)<<32)>>32));", code.link(code.compunit()).ret().toString());
         assertEquals("45", Eval2.eval(code, 10));
     }
 

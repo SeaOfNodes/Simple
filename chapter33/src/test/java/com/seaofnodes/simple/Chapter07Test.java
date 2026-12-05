@@ -42,6 +42,7 @@ return a;
     public void testWhileNested() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int sum = 0;
 int i = 0;
 while(i < arg) {
@@ -53,6 +54,7 @@ while(i < arg) {
     }
 }
 return sum;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return Phi(Loop,0,Phi(Loop,Phi_sum,(((Phi_sum+Phi(Loop,0,(((Phi_j+1)<<32)>>32)))<<32)>>32)));", code.print());
@@ -62,6 +64,7 @@ return sum;
     public void testWhileScope() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a = 1;
 int b = 2;
 while(a < 10) {
@@ -69,6 +72,7 @@ while(a < 10) {
     else b = 4;
 }
 return b;
+}
 """);
         code.parse();
         assertEquals("return Phi(Loop,2,Phi(Region,Phi_b,4));", code.print());
@@ -131,9 +135,11 @@ return a;
     public void testWhile2() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a = 1;
 while(arg) a = 2;
 return a;
+}
 """);
         code.parse();
         assertEquals("return Phi(Loop,1,2);", code.print());

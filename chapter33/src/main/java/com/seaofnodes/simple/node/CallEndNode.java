@@ -114,8 +114,11 @@ public class CallEndNode extends CFGNode implements MultiNode {
         // This also covers invalid calls (e.g. wrong arity), which never link.
         // SCCP links valid finite targets as soon as they become known, before
         // computing their CallEnd, so this check does not trigger during SCCP.
+        // Specializing an outside call can reveal finite targets before their
+        // Return edges are linked. Retain the memory bound already established
+        // for the broader target set; missing edges do not invalidate it.
         if( nIns()-1 < tfp.nfcns() )
-            return TypeTuple.make(Type.CONTROL,TypeMem.BOT,tfp.ret());
+            return TypeTuple.make(Type.CONTROL,_type instanceof TypeTuple old ? old.mem() : TypeMem.BOT,tfp.ret());
 
         // Start at a high tuple (matching Returns' tuple)
         TypeTuple state = TypeTuple.STATE.dual();

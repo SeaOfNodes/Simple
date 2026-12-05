@@ -315,6 +315,7 @@ return new _s0.v1;
     public void testArray1() {
         String src =
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int[] !ary = new int[arg];
 // Fill [0,1,2,3,4,...]
 for( int i=0; i<ary#; i++ )
@@ -323,9 +324,10 @@ for( int i=0; i<ary#; i++ )
 for( int i=0; i<ary#-1; i++ )
     ary[i+1] += ary[i];
 return ary[1] * 1000 + ary[3]; // 1 * 1000 + 6
+}
 """;
         testCPU(src,"x86_64_v2", "SystemV",-1,"return (add,.[],(muli,.[]));");
-        testCPU(src,"riscv"    , "SystemV",9,"return (add,.[],(mul,.[],1000));");
+        testCPU(src,"riscv"    , "SystemV",7,"return (add,.[],(mul,.[],1000));");
         testCPU(src,"arm"      , "SystemV",13,"return (add,.[],(mul,.[],1000));");
     }
 
@@ -430,6 +432,7 @@ val hashCode = { !String self ->
     @Test public void testLoop2() {
         String src =
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int i = 0;
 while(true) {
     i += 1;
@@ -439,6 +442,7 @@ while(true) {
     continue;
 }
 return i;
+}
 """;
         testCPU(src,"x86_64_v2", "win64"  ,0,"return (!=0)(sari,(shli,(inc,Phi(Loop,0,Phi(Region,(!=0),(!=0),0)))));");
         testCPU(src,"riscv"    , "SystemV",0,"return (!=0)( ( ( Phi(Loop,0,Phi(Region,(!=0),(!=0),0)) + #1 ) << #32 ) >> #1056 );");

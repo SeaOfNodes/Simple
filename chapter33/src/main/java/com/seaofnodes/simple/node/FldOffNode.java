@@ -43,7 +43,7 @@ public class FldOffNode extends TypeNode {
 
     @Override public boolean eq(Node n) {
         FldOffNode off = (FldOffNode)n; // Invariant
-        return _fname.equals(off._fname) && super.eq(n);
+        return _fname==off._fname && super.eq(n);
     }
     @Override int hash() { return super.hash() * _fname.hashCode(); }
 

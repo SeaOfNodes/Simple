@@ -158,6 +158,7 @@ return _sqrt(x) + _sqrt(y);
     public void testNewtonFloat() {
         String src =
 """
+{ // Local SSA regression; file-level bindings are class fields.
 val _test_sqrt_noInline = { flt x ->
     flt epsilon = 1e-15;
     flt guess = x;
@@ -169,6 +170,7 @@ val _test_sqrt_noInline = { flt x ->
     }
 };
 flt farg = arg; return _test_sqrt_noInline(farg) + _test_sqrt_noInline(farg+2.0);
+}
 """;
         testCPU(src,"x86_64_v2", "SystemV",40,null);
         testCPU(src,"riscv"    , "SystemV",17,null);
@@ -213,6 +215,7 @@ flt farg = arg; return _test_sqrt_noInline(farg) + _test_sqrt_noInline(farg+2.0)
     public void testArray1() {
         String src =
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int[] !ary = new int[arg];
 // Fill [0,1,2,3,4,...]
 for( int i=0; i<ary#; i++ )
@@ -221,9 +224,10 @@ for( int i=0; i<ary#; i++ )
 for( int i=0; i<ary#-1; i++ )
     ary[i+1] += ary[i];
 return ary[1] * 1000 + ary[3]; // 1 * 1000 + 6
+}
 """;
         testCPU(src,"x86_64_v2", "SystemV",-1,"return (add,.[],(muli,.[]));");
-        testCPU(src,"riscv"    , "SystemV",9,"return (add,.[],(mul,.[],1000));");
+        testCPU(src,"riscv"    , "SystemV",7,"return (add,.[],(mul,.[],1000));");
         testCPU(src,"arm"      , "SystemV",13,"return (add,.[],(mul,.[],1000));");
     }
 

@@ -105,6 +105,7 @@ public class Chapter10Test {
     public void testFuzzer() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a = arg/3;
 int b = arg*5;
 int x = arg*7;
@@ -121,6 +122,7 @@ if( (arg/13)==0 ) {
 }
 int r = g+h;
 return p-r;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return 0;", code.print());
@@ -386,16 +388,16 @@ return ret.v0;
         CodeGen code = new CodeGen(
 """
 int cnt = 1;
-// cnt is incremented exactly once, it is not part of s0 constructor
-// hence s0.x is always 1, and cnt remains at 2
+// Each instance initializer increments the class field.
 struct s0 { int x = cnt++; };
 s0 a = new s0();
 s0 b = new s0();
-// a.x==1, b.x==1, cnt==2
+// a.x==1, b.x==2, cnt==3
 return a.x * 100 + b.x * 10 + cnt;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return 112; return Test.s0; ]", code.print());
+        assertEquals("Stop[ return 123; return Test.s0; ]", code.print());
+        assertEquals("123",Eval2.eval(code,0));
     }
 
 

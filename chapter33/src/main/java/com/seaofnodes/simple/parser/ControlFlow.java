@@ -70,7 +70,6 @@ final class ControlFlow {
         // control, memory and locals just as an explicit else arm does.
         if( doRHS || fside.equals("||") )
             fScope = P._scope;
-        pred.unkeep();
 
         // Check the trinary widening int/flt
         if( !fside.equals("else") ) {
@@ -86,6 +85,8 @@ final class ControlFlow {
         tScope.balanceIf(fScope);
 
         // Merge results
+        boolean trueExits  = tScope.ctrl()._type==Type.XCONTROL;
+        boolean falseExits = fScope.ctrl()._type==Type.XCONTROL;
         RegionNode r = P.ctrl(tScope.mergeScopes(fScope,P.loc()));
         Node ret = P.peep(new PhiNode("",r,lhs.unkeep(),rhs.unkeep()));
         // Immediately fail e.g. `arg ? 7 : ptr`
@@ -93,6 +94,12 @@ final class ControlFlow {
         if( !fside.equals("else") && (err = ret.err()) !=null ) throw Parser.error(err.getMessage(),site);
         ret.keep();
         r.peephole();
+        // Locals retain their guarded values in Scope. Fields are loaded
+        // again, so retain the surviving branch's facts as well. A write or
+        // call changes the memory input and prevents reuse of a guarded Load.
+        if( trueExits != falseExits )
+            P._scope.addGuards((CFGNode)P.ctrl(),pred,trueExits);
+        pred.unkill();
         return ret.unkeep();
     }
 }

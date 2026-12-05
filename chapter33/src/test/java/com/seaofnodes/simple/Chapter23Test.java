@@ -226,6 +226,7 @@ return (x == 0 && y == 1 && z==-1) && switch && g
     @Test
     public void testFuncCall() throws IOException {
         String src = """
+{ // Local SSA regression; file-level bindings are class fields.
 int a = 1;
 int b = 1;
 var sq_noInline = { int x ->
@@ -234,8 +235,9 @@ var sq_noInline = { int x ->
 return (a && sq_noInline(0))
     ? 1  // Error
     : 0; // Expected
+}
 """;
-        TestC.runSF( src, "and3", "", 2);
+        TestC.runSF( src, "and3", "", 0);
 
         // Evaluate on RISC5 emulator
         EvalRisc5 R5 = TestRisc5.build( src, "and3", 0, 2, false);

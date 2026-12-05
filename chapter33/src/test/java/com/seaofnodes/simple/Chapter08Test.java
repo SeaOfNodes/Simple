@@ -34,6 +34,7 @@ return arg;
     public void testEx5() {
         CodeGen code = new CodeGen(
                 """
+{ // Local SSA regression; file-level bindings are class fields.
 int a = 1;
 while(arg < 10) {
     arg = arg + 1;
@@ -44,7 +45,8 @@ while(arg < 10) {
     a = a + 1;
 }
 return a;
-                """);
+}
+""");
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return Phi(Loop,1,Phi(Region,Phi_a,(((Phi_a+1)<<32)>>32),Phi_a));", code.print());
         assertTrue(code.ctrl() instanceof CProjNode);

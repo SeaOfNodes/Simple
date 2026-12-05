@@ -74,7 +74,13 @@ final class References {
         if( var._fref )
             return P.expressions.parsePostfix(rvalue);
         Node fieldSelf = fieldSelf(var);
-        if( fieldSelf!=null ) return parseField(fieldSelf,id,pre);
+        if( fieldSelf!=null ) {
+            int afterName=P.pos();
+            char ch=pre==0 ? P._lexer.matchOperAssign() : (char)pre;
+            P.pos(afterName);
+            if( ch!=0 ) checkAssignment(var,site);
+            return parseField(fieldSelf,id,pre);
+        }
         int kx = P._scope.kindx(var);
         int fx = P._scope.enclosingFunction();
 
@@ -244,6 +250,9 @@ final class References {
             if( fld!=null && decl==Type.BOTTOM && !ts._fref )
                 throw Parser.error( "'" + ts._name + "' is not fully initialized, field '" + fld._fname + "' needs to be set in a constructor",site );
             Node op = P.expressions.opAssign(ch,load, decl ).keep();
+            // The RHS may itself write fields or call a helper. Preserve its
+            // memory effects before storing this update's result.
+            mem = P.construction.storeMemory(expr);
             mem.keep();
             if( !P.construction.own(expr) && expr._type instanceof TypeMemPtr view && view._ro && P.ctrl()._type!=Type.XCONTROL )
                 throw Parser.error("Cannot modify final field '"+name+"'",site);
@@ -263,24 +272,25 @@ final class References {
 
     Node defaultSelf() {
         int selfx = P._scope._kinds.at(P._scope.enclosingFuncOrDecl())._lexSize;
-        return P._scope.in(P._scope.update(P._scope.var(selfx),null));
+        Node self = P._scope.in(P._scope.update(P._scope.var(selfx),null));
+        // A singleton's declarations extend its shape while parsing. Instance
+        // receivers instead keep their construction/access-qualified view.
+        if( self._type instanceof TypeMemPtr ptr && ptr._one && Parser.TYPES.get(ptr._obj._name) instanceof TypeStruct shape )
+            return P.peep(new ConvertNode(ptr.makeFrom(shape),self));
+        return self;
     }
 
-    // Find the receiver for a field lvalue. Instance initializers use memory;
-    // class declarations retain their Scope values until initializer exit.
+    // Fields use their receiver's memory, including inside their own initializer.
     Node fieldSelf(Var var) {
         int kx = P._scope.kindx(var);
         ScopeNode.Kind kind = P._scope._kinds.at(kx);
         if( !(kind instanceof Kind.Func owner) || !FunNode.isInit(owner._name) || var._idx<owner._lexSize+2 ) return null;
-        // Class declarations still accumulate their initial values in Scope.
-        // This also preserves declaration-time struct default expressions.
-        if( FunNode.isClz(owner._name) && P._scope.enclosingFunction()==kx ) return null;
         // Nested functions have their own receiver parameter. Resolve fields
         // through it even across intervening function and block scopes.
         Node self = defaultSelf();
         Var receiver = P._scope.var(owner._lexSize);
         if( self._type instanceof TypeMemPtr ptr && receiver.type() instanceof TypeMemPtr declared &&
-            ptr._obj._name.equals(declared._obj._name) ) return self;
+            ptr._obj._name==declared._obj._name ) return self;
         // An instance method can also name fields of its enclosing class.
         // Use that declaration's receiver; normal folding handles its identity.
         if( !FunNode.isClz(owner._name) ) return null;

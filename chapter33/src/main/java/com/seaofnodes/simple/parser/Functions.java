@@ -238,7 +238,7 @@ final class Functions {
     // - - If isInit, also incrementally extend the self-type.
     // If isInit
     // - upgrade and close the self-type
-    // - Store class singleton fields; instance Stores already exist
+    // - Field Stores already exist at their source positions
     // - <init> and user constructors return their current private memory
     // Unstack the {break,continue,return} scopes.
 
@@ -297,16 +297,14 @@ final class Functions {
         // Last expression is the return
         if( P.ctrl()._type==Type.CONTROL ) {
             // Constructors get special return types
-            if( fun.isClz() ) {
-                assert last!=null;
-            } else if( isCtor ) {
+            if( isCtor && !fun.isClz() ) {
                 last = P.construction.selfMem();
             }
             addReturn(last);
             // exit path is now dead (nothing live after a "return")
         }
         if( isInit )
-            P.structs.finishInitializer(typeName,fun.isClz(),self);
+            P.structs.finishInitializer(typeName,self);
 
         // Build a return from the _returnScope.
         // Can be no returns for never-exit functions
@@ -385,15 +383,12 @@ final class Functions {
         expr.keep();
         // Force the pending lazy bulk-memory Phi.
         P.mem();                 // Force a pending lazy bulk-memory Phi
-        // Class fields are still stored at exit. Instance fields already
-        // travel in expr's private memory; only their scope layout is retained.
+        // Both initializers already carry their field Stores in memory.
+        // Retain only the declaration layout across early-return scopes.
         int lexN = P._scope.enclosingFuncOrDecl();
         Kind.Func k = (Kind.Func)P._scope._kinds.at(lexN);
         if( FunNode.isInit(k._name) ) {
             int nestedLexSize = lexN+1 < P._scope.depth() ? P._scope._kinds.at(lexN+1)._lexSize : P._scope.nIns();
-            if( k._name.endsWith(".<clinit>") )
-                for( int i = k._lexSize; i<nestedLexSize; i++ )
-                    P._scope.update(P._scope.var(i),null);
             if( _returnScope != null ) {
                 Var vexpr = _returnScope._vars.pop();
                 Node oldX = _returnScope.removeLast();

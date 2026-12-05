@@ -256,8 +256,12 @@ one-pass IR builder:
   `Declarations` and `Types` use speculative parsing and cursor restore;
   qualified type lookup also stops before a suffix that belongs to an expression.
 - `References` resolves bare fields through their receiver, so assignments,
-  reads, and updates share the field-access path. Locals use SSA; class
-  initializer declarations retain their Scope values until initializer exit.
+  reads, and updates share the field-access path, including inside the owning
+  initializer. Both class and instance declarations emit Stores in source
+  order; helper calls see the preceding writes and subsequent reads see the
+  helpers' effects. Instance defaults run once per instance. Class fields use
+  public alias memory; an instance under construction uses its private memory.
+  Lexically local bindings use SSA; file-level bindings are class fields.
   Global functions receive their owning class singleton as `self`, including
   when invoked through a callback. Instance methods receive their object.
 - `for` updates are scanned first and parsed after the body, where their effects
@@ -265,8 +269,9 @@ one-pass IR builder:
   discovery, so later fields have local slots. Both use `Lexer.skipTo`, which
   ignores delimiters inside comments and quoted text.
 - `Structs.parseInitializer` parses a file or struct body as a function while
-  discovering fields. `Functions.parseBody` still owns function scope/return
-  construction; moving it does not change constructor or memory semantics.
+  discovering fields. `declareField` emits both kinds of field initialization;
+  `finishInitializer` closes their types without emitting deferred Stores.
+  `Functions.parseBody` owns function scope/return construction.
 
 The syntax chart does not describe all name/type restrictions. In particular,
 prefix updates require an already-known non-pointer binding, and a private-class

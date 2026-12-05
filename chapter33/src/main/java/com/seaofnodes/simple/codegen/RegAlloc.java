@@ -338,7 +338,10 @@ public class RegAlloc {
                 if( splitEmptyMaskByUse(round,lrg) )
                     return true;
         }
-        if( lrg._mask.isEmpty() && lrg._multiDef && lrg._1regUseCnt > 1 && lrg._1regDefCnt <= 1 ) {
+        // Several call results can share this Phi web (all defined in RAX),
+        // while its arguments require different registers. Isolate those uses
+        // even when there is more than one constrained definition.
+        if( lrg._mask.isEmpty() && lrg._multiDef && lrg._1regUseCnt > 1 ) {
             if( splitEmptyMaskSingleUses(round,lrg) )
                 return true;
         }

@@ -338,7 +338,7 @@ public class TypeStruct extends Type {
         int len = Math.min(_fields.length,that._fields.length);
         for( int i=0; i<len; i++ ) {
             Field f0 = _fields[i], f1 = that._fields[i];
-            if( !f0._fname.equals(f1._fname) || f0._alias != f1._alias || f0._extern != f1._extern )
+            if( f0._fname!=f1._fname || f0._alias != f1._alias || f0._extern != f1._extern )
                 return BOT;
         }
 

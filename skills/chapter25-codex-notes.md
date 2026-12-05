@@ -115,7 +115,11 @@ Useful implementation facts:
 
 Keep arithmetic compact, but space assignments, compound assignments, and
 relational operators. Preserve deliberate column alignment above other spacing
-rules. Time values use `_ms`/`_msec` suffixes; timer IDs have a smaller unsigned
+rules. Align parallel statements into columns so their similarities and
+differences stand out (Cliff's 2-D or rectangular coding). For example, pad
+`trueExits` by one space to align its assignment and RHS with `falseExits`.
+Always parenthesize groups when an expression mixes `&&` and `||`; never rely
+on their implicit precedence. Time values use `_ms`/`_msec` suffixes; timer IDs have a smaller unsigned
 type. Prefer named bounds and products of time units to large magic numbers.
 
 Build and test from the chapter directory using the existing Java harness;

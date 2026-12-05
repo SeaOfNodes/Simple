@@ -99,6 +99,7 @@ return (10 < something_specific < 20)
     @Test
     public void testStack3() throws IOException {
         String src ="""
+{ // Local SSA regression; file-level bindings are class fields.
 var sq_noInline = { int x ->
     x*x;
 };
@@ -106,6 +107,7 @@ int score = 4;
 return (sq_noInline(2) <= score < sq_noInline(3))
     ? 0  // Expected
     : 1; // Error
+}
 """;
         TestC.runSF( src, "stacked_r_3", "",0);
 

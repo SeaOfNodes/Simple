@@ -5,6 +5,7 @@ import com.seaofnodes.print.ExprPrinter;
 
 import com.seaofnodes.simple.*;
 import com.seaofnodes.simple.codegen.Serialize;
+import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.type.*;
 import com.seaofnodes.simple.util.*;
 import java.util.HashMap;
@@ -264,6 +265,9 @@ public class PhiNode extends Node {
                     for( Node in : x._inputs )
                         if( in!=null ) in.addUse(x);
                     x = x.peephole();
+                    // The trial Phi had no users during its first peephole.
+                    // Revisit it after the factored operation is connected.
+                    CodeGen.CODE.add(x);
                     cp._inputs.set(j,x);
                 }
                 if( x!=null ) x.addUse(cp);

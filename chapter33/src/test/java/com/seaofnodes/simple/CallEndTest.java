@@ -145,6 +145,31 @@ public class CallEndTest {
         }
     }
 
+    // A callback can become finite before Call idealize links its Returns.
+    // Computing CallEnd first must preserve the outside call's memory bound.
+    @Test public void testSpecializedUnlinkedCallRetainsMemory() {
+        CodeGen code = new CodeGen("return 0;").driver(CodeGen.Phase.Opto);
+        code._phase = CodeGen.Phase.IterPostOpto;
+        TypeFunPtr unknown = TypeFunPtr.make(false,TypeFunPtr.TEMPTY,TypeInteger.I32);
+        Node fptr = ConstantNode.raw(unknown);
+        CallNode call = new CallNode(null,ConstantNode.raw(Type.CONTROL),
+            ConstantNode.raw(TypeMem.START),fptr).init();
+        CallEndNode end = new CallEndNode(call,TypeRPC.BOT);
+        TypeTuple outside = (TypeTuple)end.compute();
+        end.setType(outside);
+        assertNotSame(TypeMem.BOT,outside.mem());
+
+        fptr._type = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOOL,100);
+        assertTrue(fptr._type.isa(unknown));
+        TypeTuple finite = (TypeTuple)end.compute();
+        assertTrue(finite.isa(outside));
+        assertSame(outside.mem(),finite.mem());
+        assertSame(TypeInteger.BOOL,finite.ret());
+        end.setType(finite);
+        assertSame(finite,end.compute());
+        assertEquals("compute must not link Returns",1,end.nIns());
+    }
+
     @Test public void testExternalTargets() {
         CodeGen code = new CodeGen("return 0;").parse();
         code.externFunc(100,"first");

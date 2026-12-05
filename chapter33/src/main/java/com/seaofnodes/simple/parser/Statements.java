@@ -194,7 +194,6 @@ final class Statements {
         P.ctrl(ifT.unkeep());     // set ctrl token to ifTrue projection
         P._scope.addGuards(ifT,pred.unkeep(),false); // Up-cast predicate
         parseStatement().isKill();                 // Parse loop body
-        P._scope.removeGuards(ifT);
 
         // Merge the loop bottom into other continue statements
         if (_continueScope != null) {
@@ -212,6 +211,9 @@ final class Statements {
                 throw P.errorSyntax( "Unexpected code after expression" );
             P.pos(old);
         }
+        // The condition also guards the for-update. Reloaded fields need
+        // these facts just as locals do; stores still change their memory.
+        P._scope.removeGuards(ifT);
 
         // The true branch loops back, so whatever is current _scope.ctrl gets
         // added to head loop as input.  endLoop() updates the head scope, and

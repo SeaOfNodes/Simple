@@ -10,6 +10,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SeparateCompilationTest {
+    @Test public void testGlobalReadAfterImportedInitializer() throws Exception {
+        Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"global-read-");
+        var paths=new Ary<>(new String[]{lib.toString()});
+        new CodeGen(null,lib.toString(),paths,"Library",
+            "val number_noInline={ ->7; };",123,true,TypeInteger.BOT)
+            .driver(TestC.CPU_PORT,TestC.CALL_CONVENTION,false,false);
+        CodeGen code=new CodeGen(null,lib.toString(),paths,"Client","""
+            var value=Library.number_noInline();
+            val read_noInline={ ->value; };
+            value=4294967297;
+            return read_noInline();
+            """,123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+        assertEquals("4294967297",Eval2.eval(code,0));
+    }
+
     @Test public void testInferredImportedFieldStoreWidth() throws Exception {
         Path lib=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs/separate")),"inferred-store-");
         new CodeGen(null,lib.toString(),null,"Library",

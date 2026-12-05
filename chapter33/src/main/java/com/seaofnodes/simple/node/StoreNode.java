@@ -116,7 +116,7 @@ public class StoreNode extends MemOpNode {
         // Allocation uses a private TypeMem and nothing else does.  This
         // memory is truly private; a temporary singleton until it escapes -
         // which is never does in a constructor.
-        if( !_name.equals("[]") && mem._one )
+        if( _name!="[]" && mem._one )
             // Just track the stored value
             return TypeMem.make(_alias,val,true,false,fld==null ? _init : fld._final,null,null).escapesFrom(val,outside);
 
@@ -132,7 +132,9 @@ public class StoreNode extends MemOpNode {
         Type t = val.meet(tfld);
         // Bulk memory's final bit describes its conservative remainder, not
         // this newly precise slice.  Slice finality comes from the field.
-        boolean xfinal = fld != null && fld._final;
+        // An open receiver may still carry a provisional forward field.
+        // Finality falls in the lattice, so do not promise mutability yet.
+        boolean xfinal = ptr._obj._open || (fld != null && fld._final);
         return TypeMem.make(_alias,t,mem._one,mem._clz,xfinal,mem._escFs,mem._escAs).escapesFrom(val,outside);
     }
 

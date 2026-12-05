@@ -11,6 +11,7 @@ public class Chapter13Test {
     public void testPrimes() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 if( arg < 2 ) return 0;
 int primeCount = 1;
 int prime = 3;
@@ -33,6 +34,7 @@ while( prime <= arg ) {
     prime = prime + 2;
 }
 return primeCount;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return Phi(Region,0,Phi(Loop,1,Phi(Region,Phi_primeCount,Phi_primeCount,(((Phi_primeCount+1)<<32)>>32))));", code.print());
@@ -143,6 +145,7 @@ return i;
     public void testAntiDeps5() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 struct _S { int f; };
 !_S !v = new _S;
 while(1) {
@@ -151,9 +154,10 @@ while(1) {
     v.f = 2;
 }
 return v.f;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("return ((Phi(Loop,0,2)<<32)>>32);", code.print());
+        assertEquals("return Phi(Loop,0,2);", code.print());
         for( int arg : new int[]{-1,0,1,3,100} )
             assertEquals("0",Eval2.eval(code,arg));
     }

@@ -194,7 +194,7 @@ final class Structs {
         return nvar;
     }
 
-    void finishInitializer( String typeName, boolean isClz, ParmNode self ) {
+    void finishInitializer( String typeName, ParmNode self ) {
         int lex = P._scope.klast()._lexSize;
         assert P._scope.var(lex)._name=="self";
         TypeStruct tself = (TypeStruct)Parser.TYPES.get(typeName);
@@ -222,57 +222,25 @@ final class Structs {
         // Improve the receiver type in scope.
         // Class self-type is a singleton pointer.  Instance <init> receives the
         // broad allocation pointer, while private memory tracks initialized fields.
-        self._declaredType = self._type = isClz ? TypeMemPtr.make((byte)2,tself,true) : TypeMemPtr.make(constructorRecv(tself)).withPartial(true);
         FunNode fun = self.fun();
+        self._declaredType = self._type = fun.isClz() ? TypeMemPtr.make((byte)2,tself,true) : TypeMemPtr.make(constructorRecv(tself)).withPartial(true);
+        P._code.addAll(self._outputs);
+        self.moveDepsToWorklist();
         fun.setSig(fun.sig().makeFrom(self._type,0));
-
-        // When can _returnScope be null here? A never-exit constructor will
-        // not have any returns, and thus no need to gather values and store
-        // them into the (never) constructed object
-        if( P.functions._returnScope==null )
-            return;
-
-        // Class singleton fields retain their store-at-exit path. Instance
-        // initializers already returned their current private memory.
-        if( !isClz ) return; // Instance fields already have their Stores.
-        Node mmm = P.functions._returnScope.mem(1);
-
-        // Store constructor results into fields
-        for( int i = 0; i<tself.nkids(); i++ ) {
-            Field fld = tself._fields[i];
-            int vidx = fieldVarIdx(base,fld._fname);
-            if( vidx == -1 )
-                continue;
-            Var v = P._scope.var(vidx);
-            if( v._fref || v._extern!=0 ) continue; // C storage has no Simple initializer
-            Node val = P.functions._returnScope.in(vidx);
-            // A numeric merge can still be untyped while parsing. Retain its
-            // declared conversion at the helper boundary, as assignments do.
-            if( fld._t instanceof TypeInteger || fld._t instanceof TypeFloat )
-                val = P.conversions.convertExpr(val,fld._t);
-            // Store value into extended struct
-            Node prior = mmm.keep();
-            Node st = P.peep(new StoreNode(null, fld._fname, fld._alias, fld._t, null, prior, self, ConFldOffNode.make(tself,fld._fname), val, fld._final));
-            mmm = P.mergeAlias(prior,fld._alias,st);
-            prior.unkeep();
-        }
-        mmm = mmm.peephole();
-
-        P.functions._returnScope.mem(mmm);
     }
 
-    // Instance declarations establish field metadata and emit their default
+    // Initializer declarations establish field metadata and emit their default
     // Stores immediately. Required fields emit no Store until assigned.
     void declareField(Var var, Node value, boolean uninit) {
-        if( !(P._scope.klast() instanceof Kind.Func kind) || !FunNode.isInstance(kind._name) ) return;
-        TypeStruct self = P._scope.constructorSelf();
+        if( !(P._scope.klast() instanceof Kind.Func kind) || !FunNode.isInit(kind._name) ) return;
+        TypeStruct self = ((TypeMemPtr)P._scope.var(kind._lexSize).type())._obj;
         TypeStruct shape = (TypeStruct)Parser.TYPES.get(self._name);
         Field old = shape.field(var._name);
         Field fld = old==null ? Field.make(var._name,var.type(),P._code.alias(P._ref._cname),var._final) : old.makeFrom(var.type());
         Parser.TYPES.put(shape._name,shape = shape.addOrUpdate(fld));
         if( uninit || var._extern!=0 ) return;
         Node ptr = P.references.defaultSelf();
-        Node mem = P.construction.selfMem().keep();
+        Node mem = P.construction.memory(ptr).keep();
         Node st = new StoreNode(var._loc,fld._fname,fld._alias,fld._t,P.ctrl(),mem,ptr,
                                 ConFldOffNode.make(shape,fld._fname),value,true).peephole();
         P.construction.store(ptr,fld._alias,st,mem);

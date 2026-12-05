@@ -18,7 +18,7 @@ public final class FormatNode extends Node {
         if( t instanceof TypeInteger ) return 2;
         if( t instanceof TypeFloat ) return 3;
         if( t instanceof TypeMemPtr p && !p.nullable() && p._obj.isAry() &&
-            p._obj._name.equals("[]u8") ) return 4;
+            p._obj._name=="[]u8" ) return 4;
         return 0;
     }
     @Override public Type compute() {

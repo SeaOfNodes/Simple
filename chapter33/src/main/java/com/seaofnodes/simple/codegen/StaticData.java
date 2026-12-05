@@ -129,7 +129,7 @@ public final class StaticData {
             if( f._extern ) continue;
             int off=ts.offset(idx);
             while( bits.size()<obj.offset+off ) bits.write(0);
-            if( f._fname.equals("[]") ) ((TypeConAry)f._t).write(bits);
+            if( f._fname=="[]" ) ((TypeConAry)f._t).write(bits);
             else {
                 Type value=f._t.isConstant() ? f._t : f._t.makeZero();
                 int log=f._t.log_size();

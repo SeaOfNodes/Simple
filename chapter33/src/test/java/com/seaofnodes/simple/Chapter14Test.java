@@ -55,9 +55,11 @@ return b;
     public void testU8While() {
         CodeGen code = new CodeGen(
 """
+{ // Local SSA regression; file-level bindings are class fields.
 u8 b = 123;
 while( b ) b = b + 456;// Truncate
 return b;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return 0;", code.print());

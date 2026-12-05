@@ -137,7 +137,7 @@ final class Types {
         TypeStruct self = P._scope.constructorSelf();
         // Function types without a body must allow for writes. Function
         // expressions can infer a weaker requirement in MethodAccess.
-        return self == null ? TypePtr.PTR : TypeMemPtr.make(self);
+        return self == null ? TypePtr.PTR : TypeMemPtr.make(latestStruct(self));
     }
 
     // A function type is `{ type... -> type }` or `{ type }`.

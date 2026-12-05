@@ -246,6 +246,7 @@ return a+b;
     @Test
     public void testDemo2NonConst() {
         CodeGen code = new CodeGen("""
+{ // Local SSA regression; file-level bindings are class fields.
 int a = 0;
 int b = 1;
 int c = 0;
@@ -256,6 +257,7 @@ if( arg ) {
     else b = 3;
 }
 return a+b+c;
+}
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return Phi(Region,6,1,5);", code.print());
