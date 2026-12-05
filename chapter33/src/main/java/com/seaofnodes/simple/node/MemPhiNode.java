@@ -54,12 +54,12 @@ public class MemPhiNode extends PhiNode {
 
     @Override
     public Node idealize() {
-        // A precise memory Phi can always bypass a MemMerge and select its
+        // A precise memory Phi can always bypass a MemJoin and select its
         // matching slice.
         for( int i=1; i<nIns(); i++ ) {
-            if( in(i) instanceof MemMergeNode mem ) {
-                setDef(i,mem.alias(_alias));
-                return this;
+            if( in(i) instanceof MemJoinNode mem ) {
+                Node slice=mem.alias(_alias);
+                if( slice!=mem ) { setDef(i,slice); return this; }
             }
             Node slice = CLInitNode.slice(in(i),_alias,this);
             if( slice!=in(i) ) { setDef(i,slice); return this; }

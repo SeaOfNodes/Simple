@@ -148,12 +148,18 @@ public abstract class MemOpNode extends TypeNode {
 
     private Ary<Node> antiDeps( Node mem, Ary<Node> antideps )  {
         for( Node use : mem._outputs ) {
-            if( use instanceof MemMergeNode merge ) {
-                if( merge.alias(_alias)==mem )
-                    antiDeps(merge,antideps);
+            if( use instanceof MemJoinNode merge ) {
+                if( merge.isSlice() ) {
+                    if( merge.sliceAlias()==_alias && !antideps.contains(merge) ) antideps.add(merge);
+                } else {
+                    // Both public and private sides are ordering inputs.
+                    boolean reads=!merge.hasAlias(_alias) && merge.pub()==mem;
+                    for( int i=0; i<merge.size(); i++ )
+                        reads |= merge.aliasAt(2+3*i)==_alias && (merge.pub(i)==mem || merge.priv(i)==mem);
+                    if( reads ) antiDeps(merge,antideps);
+                }
             } else if( use instanceof CallNode || use instanceof CLInitNode ||
                        (use instanceof MemOpNode st && !st._isLoad && st._alias==_alias) ||
-                       (use instanceof EscapeNode esc && esc.fld()._alias==_alias) ||
                        (use instanceof MemPhiNode phi && phi._alias==_alias) ||
                        (use instanceof BulkMemPhiNode phi && !phi.isSplit(_alias)) ) {
                 if( !antideps.contains(use) ) antideps.add(use);

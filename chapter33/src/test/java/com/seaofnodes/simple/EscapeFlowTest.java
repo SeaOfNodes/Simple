@@ -41,14 +41,14 @@ public class EscapeFlowTest {
         // The aggregate includes escapes from other fields. Publishing just
         // callback must not publish the whole construction group.
         Node priv = code.con(TypeMem.makePrivate(shape));
-        EscapeNode esc = new EscapeNode(selected,self,priv,code.con(pub));
-        TypeMem result = (TypeMem)esc.compute();
+        MemJoinNode esc = new MemJoinNode(null,code.con(pub)).join(selected,code.con(pub),priv,self,false);
+        TypeMem result = (TypeMem)esc.sliceType(21,esc);
         assertSame(TypeSet.of(3).with(7),result._escFs);
         assertSame(TypeSet.of(4),result._escAs);
         assertSame(callback,result._t);
-        EscapeNode borrow = new EscapeNode(selected,self,priv,code.con(pub),true);
-        assertSame(pub._escFs,((TypeMem)borrow.compute())._escFs);
-        assertSame(pub._escAs,((TypeMem)borrow.compute())._escAs);
+        MemJoinNode borrow = new MemJoinNode(null,code.con(pub)).join(selected,code.con(pub),priv,self,true);
+        assertSame(pub._escFs,((TypeMem)borrow.sliceType(21,borrow))._escFs);
+        assertSame(pub._escAs,((TypeMem)borrow.sliceType(21,borrow))._escAs);
     }
 
     @Test public void testFieldPublicationAfterAliasSelection() {
@@ -57,12 +57,12 @@ public class EscapeFlowTest {
         TypeStruct shape = TypeStruct.make("PublishCount",false,selected);
         Node self = code.con(TypeMemPtr.make(shape));
         TypeMem pub = TypeMem.START.makeFrom(TypeSet.of(3),TypeSet.of(4));
-        EscapeNode esc = new EscapeNode(selected,self,code.con(TypeMem.makePrivate(shape)),code.con(pub));
-        TypeMem before = (TypeMem)esc.compute();
-        // An alias selected from a MemMerge can have a weaker scalar bound
+        MemJoinNode esc = new MemJoinNode(null,code.con(pub)).join(selected,code.con(pub),code.con(TypeMem.makePrivate(shape)),self,false);
+        TypeMem before = (TypeMem)esc.sliceType(21,esc);
+        // An alias selected from a MemJoin can have a weaker scalar bound
         // and escape summary. The declared integer field cannot hold pointers.
-        esc.setDef(2,code.con(TypeMem.make(21,TypeScalar.BOT,true,false,false,TypeSet.FULL,TypeSet.FULL)));
-        assertSame(before,esc.compute());
+        esc.setDef(3,code.con(TypeMem.make(21,TypeScalar.BOT,true,false,false,TypeSet.FULL,TypeSet.FULL)));
+        assertSame(before,esc.sliceType(21,esc));
         assertSame(pub._escFs,before._escFs);
         assertSame(pub._escAs,before._escAs);
     }
@@ -73,9 +73,8 @@ public class EscapeFlowTest {
         Field selected = Field.make("external",opaque,21,false);
         TypeStruct shape = TypeStruct.make("PublishOpaque",false,selected);
         TypeMem pub = TypeMem.START.makeFrom(TypeSet.of(3),TypeSet.of(4));
-        EscapeNode esc = new EscapeNode(selected,code.con(TypeMemPtr.make(shape)),
-            code.con(TypeMem.makePrivate(shape)),code.con(pub));
-        TypeMem result = (TypeMem)esc.compute();
+        MemJoinNode esc = new MemJoinNode(null,code.con(pub)).join(selected,code.con(pub),code.con(TypeMem.makePrivate(shape)),code.con(TypeMemPtr.make(shape)),false);
+        TypeMem result = (TypeMem)esc.sliceType(21,esc);
         assertSame(pub._escFs,result._escFs);
         assertSame(pub._escAs,result._escAs);
     }

@@ -47,8 +47,8 @@ public class LoadNode extends MemOpNode {
             if( use==null ) continue;
             dep.addDepForwards(use);
             if( use instanceof StoreNode || use instanceof PhiNode ||
-                use instanceof MemMergeNode ||
-                use instanceof NewNode || use instanceof EscapeNode || use instanceof CallNode ||
+                use instanceof MemJoinNode ||
+                use instanceof NewNode || use instanceof CallNode ||
                 use instanceof CLInitNode ) return true;
         }
         return false;
@@ -61,7 +61,7 @@ public class LoadNode extends MemOpNode {
 
     @Override
     public Type compute() {
-        Type mem0 = mem()._type;
+        Type mem0 = _alias>1 && mem() instanceof MemJoinNode join ? join.sliceType(_alias,this) : mem()._type;
         Type ptr0 = ptr()._type;
         // Validate argument types
         if( ptr0.isHigh() )
@@ -176,15 +176,18 @@ public class LoadNode extends MemOpNode {
         Node slice = CLInitNode.slice(mem,_alias,this);
         if( slice!=mem ) { setDef(1,slice); return this; }
 
-        if( mem instanceof MemMergeNode merge ) {
-            setDef(1,merge.alias(_alias));
-            // In support of uplifting control to a prior dominating load, if
-            // we move our memory, recheck other loads to see if they can hoist.
-            for( Node use : in(1).outs() )
-                if( use instanceof LoadNode ld && use != this && ptr == ld.ptr() )
-                    CodeGen.CODE.add(ld);
+        if( mem instanceof MemJoinNode merge ) {
+            Node sliceMem=merge.alias(_alias);
+            if( sliceMem!=mem ) {
+                setDef(1,sliceMem);
+                // In support of uplifting control to a prior dominating load, if
+                // we move our memory, recheck other loads to see if they can hoist.
+                for( Node use : in(1).outs() )
+                    if( use instanceof LoadNode ld && use != this && ptr == ld.ptr() )
+                        CodeGen.CODE.add(ld);
 
-            return this;
+                return this;
+            }
         }
 
         // Uplift control to a prior dominating load.
@@ -252,7 +255,7 @@ public class LoadNode extends MemOpNode {
         if( active.get(mem._nid) ) return false;
         active.set(mem._nid);
         boolean ready=false;
-        if( mem instanceof MemMergeNode merge )
+        if( mem instanceof MemJoinNode merge && !merge.isSlice() )
             ready=classInitialized(merge.alias(_alias),active);
         else if( mem instanceof ProjNode proj && proj._idx==1 && proj.in(0) instanceof CLInitNode init ) {
             addDep(init.ptr());
@@ -301,7 +304,11 @@ public class LoadNode extends MemOpNode {
             addDep(mem);
             if( mem==stop ) return mem;
             switch( mem ) {
-            case MemMergeNode merge: mem=merge.alias(alias); break;
+            case MemJoinNode merge:
+                Node next=merge.memory(alias,ptr,this);
+                if( next==mem ) return null;
+                mem=next;
+                break;
             case StoreNode st:
                 // Alias 1 is still unresolved, not a proven different field.
                 if( st._alias==1 ) return null;
@@ -338,12 +345,6 @@ public class LoadNode extends MemOpNode {
                 if( external || !(proj.in(0) instanceof NewNode nnn) ) return null;
                 if( declaredType()==Type.BOTTOM ) return null;
                 return nnn;
-            case EscapeNode esc:
-                if( external ) return null;
-                addDep(esc.self());
-                if( address(esc.self())==ptr ) { mem=esc.priv(); break; }
-                if( neverAlias(ptr,address(esc.self())) ) { mem=esc.pub(); break; }
-                return null;
             case PhiNode phi:
                 if( phi instanceof ParmNode || (!(phi instanceof MemPhiNode) && !(phi._type instanceof TypeMem tm && tm._one)) ) return null;
                 addDep(phi.region());

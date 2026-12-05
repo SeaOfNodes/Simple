@@ -224,7 +224,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
     // Bounded, conservative recognition of straight-line initializer boilerplate.
     // Walk uses from the entry and stop at Return, never following callers or
-    // constant inputs.  This also avoids scanning sparse MemMerge input arrays.
+    // constant inputs.  This also avoids scanning all the memory inputs.
     // Watch only this small prefix, including an unsupported node that may fold.
     private static final Node[] TINYBODY = new Node[15]; // Tiny worklist
     private boolean smallBody(FunNode fun) {
@@ -240,7 +240,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
             if( n==ret ) continue;
             if( n instanceof ParmNode parm && parm.region()!=fun ) return false;
             if( n!=fun && !(n instanceof ParmNode) &&
-                !(n instanceof StoreNode) && !(n instanceof MemMergeNode) )
+                !(n instanceof StoreNode) && !(n instanceof MemJoinNode) )
                 return false;                             // Something unexpected
             if( n.nOuts()>TINYBODY.length ) return false; // Too big
             for( Node use : n._outputs ) {

@@ -106,11 +106,10 @@ final class Allocations {
         Node st = P.peep(new StoreNode(null, "#", 1, TypeInteger.U32, null, smem, self, ConFldOffNode.make(ts,"#"), len.unkeep(), true));
 
         Node prior = P.mem();
-        Node esc = P.peep(new EscapeNode(lenFld,self,st,prior));
-        P.mem(P.mergeAlias(prior,lenFld._alias,esc));
-        prior = P.mem();
-        esc = P.peep(new EscapeNode(bodyFld,self,smem,prior));
-        P.mem(P.mergeAlias(prior,bodyFld._alias,esc));
+        MemJoinNode join = new MemJoinNode(null,prior);
+        join.join(lenFld ,prior,st  ,self,false);
+        join.join(bodyFld,prior,smem,self,false);
+        P.mem(P.peep(join));
         smem.unkeep();
         return self.unkeep();
     }
@@ -186,17 +185,13 @@ final class Allocations {
         }
 
         priv.keep();
+        MemJoinNode merge = new MemJoinNode(null,pub);
         for( Field field : ts._fields ) {
             Type storage = field._t.makeStorage();
             Field escaped = field._final ? field : field.makeFrom(storage).makeFrom(true);
-            pub.keep();
-            Node esc = new EscapeNode(escaped,self,priv,pub).peephole();
-            MemMergeNode merge = new MemMergeNode(null,pub);
-            merge.alias(field._alias,esc);
-            Node next = merge.peephole();
-            pub.unkeep();
-            pub = next;
+            merge.join(escaped,pub,priv,self,false);
         }
+        pub = merge.peephole();
         Node finished = new ConstructNode(self,priv,P.loc(),ctor!=null).peephole();
         priv.unkeep();
         ReturnNode ret = (ReturnNode)new ReturnNode(ctl,pub,finished,rpc,fun).peephole();

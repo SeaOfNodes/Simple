@@ -18,7 +18,7 @@ import com.seaofnodes.simple.util.Ary;
  * the original constructor may write through an incomplete pointer.
  *
  * Calls borrowing self receive its Stores on the ordinary public memory edge,
- * using aliasable Escape slices without publishing its identity. Field values
+ * using borrowed MemJoin slices without publishing its identity. Field values
  * come from memory, not the pointer's initialization shape. Incomplete values
  * may be retained only in private construction memory. Nested object references
  * conservatively promise no initialized fields; arrays are born initialized.
@@ -101,15 +101,12 @@ final class Construction {
         Node self = _frame._self;
         TypeStruct ts = (TypeStruct)Parser.TYPES.get(((TypeMemPtr)self._type)._obj._name);
         Node priv = selfMem().keep();
+        MemJoinNode loan = new MemJoinNode(null,pub);
         for( Field fld : ts._fields ) {
-            pub.keep();
-            Node loan = new EscapeNode(fld,self,priv,pub,true).peephole();
-            Node next = P.mergeAlias(pub,fld._alias,loan);
-            pub.unkeep();
-            pub = next;
+            loan.join(fld,pub,priv,self,true);
         }
         priv.unkeep();
-        return pub;
+        return loan.peephole();
     }
 
     boolean own(Node ptr) {

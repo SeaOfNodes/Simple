@@ -85,9 +85,9 @@ public class BulkMemPhiNode extends PhiNode {
         if( ((RegionNode)region()).inProgress() || region().nIns()<=1 )
             return null;        // Input is in-progress
 
-        // "Peek through" a MemMerge that covers this alias set on its default
+        // "Peek through" a MemJoin that covers this alias set on its default
         for( int i=1; i<nIns(); i++ )
-            if( in(i) instanceof MemMergeNode mmm && canPeek(mmm) ) {
+            if( in(i) instanceof MemJoinNode mmm && canPeek(mmm) ) {
                 setDef(i,mmm.in(1));
                 return this;
             }
@@ -115,18 +115,18 @@ public class BulkMemPhiNode extends PhiNode {
             if( m instanceof BulkMemPhiNode bulk ) {
                 if( bulk._aliases.get(alias) )
                     return false;
-            } else if( m instanceof MemMergeNode mmm &&
+            } else if( m instanceof MemJoinNode mmm &&
                        mmm.in(1) instanceof BulkMemPhiNode bulk &&
                        bulk._aliases.get(alias) &&
-                       mmm.explicitAlias(alias)==null )
+                       !mmm.hasAlias(alias) )
                 return false;
         return true;
     }
 
 
-    // True if the MemMerge has no precise slice still covered by this Phi.
-    private boolean canPeek(MemMergeNode mmm) {
-        return missingAlias(mmm)==0;
+    // True if the MemJoin has no precise slice still covered by this Phi.
+    private boolean canPeek(MemJoinNode mmm) {
+        return !mmm.isSlice() && missingAlias(mmm)==0;
     }
 
     // Return an alias required by an input but still covered by this Phi, or 0.
@@ -138,7 +138,7 @@ public class BulkMemPhiNode extends PhiNode {
             assert !(con._con instanceof TypeMem tmem && tmem._alias != 1);
             yield 0;
         }
-        case MemMergeNode mmm -> missingAlias(mmm);
+        case MemJoinNode mmm -> missingAlias(mmm);
         case MemOpNode mem -> unsplit(mem._alias);
         case BulkMemPhiNode bulk -> missingAlias(bulk);
         default -> throw Utils.TODO("Should not reach here");
@@ -155,11 +155,10 @@ public class BulkMemPhiNode extends PhiNode {
         return switch(use) {
         case ScopeNode scope -> 0;
         case ParmNode parm -> 0;
-        case MemMergeNode mmm -> missingAlias(mmm);
+        case MemJoinNode mmm -> missingAlias(mmm);
         case BulkMemPhiNode bulk -> missingAlias(bulk);
         case MemOpNode mem -> unsplit(mem._alias);
         case MemPhiNode phi -> unsplit(phi._alias);
-        case EscapeNode esc -> esc.pub()==this ? unsplit(esc.fld()._alias) : 0;
         default -> {
             assert use instanceof ReturnNode || use instanceof CallNode || use instanceof CLInitNode
                 : "Unexpected bulk-memory user "+use.getClass().getSimpleName()+"#"+use._nid+": "+use;
@@ -184,17 +183,17 @@ public class BulkMemPhiNode extends PhiNode {
         return 0;
     }
 
-    // First explicit MemMerge slice still covered by this Phi. A user's slice
+    // First explicit MemJoin slice still covered by this Phi. A user's slice
     // may point to this Phi after a precise Phi folds; splitting is still valid.
-    private int missingAlias( MemMergeNode mmm ) {
-        for( int i=2; i<mmm.nIns(); i++ )
-            if( mmm.in(i)!=null && mmm.in(i)!=mmm.in(1) && !_aliases.get(mmm.aliasAt(i)) )
+    private int missingAlias( MemJoinNode mmm ) {
+        for( int i=2; i<mmm.nIns(); i+=3 )
+            if( mmm.in(i)!=null && (mmm.fld((i-2)/3)!=null || mmm.in(i)!=mmm.in(1)) && !_aliases.get(mmm.aliasAt(i)) )
                 return mmm.aliasAt(i);
         return 0;
     }
 
     // Slice out given alias
-    private MemMergeNode slice( int alias ) {
+    private MemJoinNode slice( int alias ) {
         assert !_aliases.get(alias);
         // Inputs are the same; MemPhi will sharpen his own inputs.  If a
         // parallel precise Phi already exists, reuse it instead of building a
@@ -241,8 +240,8 @@ public class BulkMemPhiNode extends PhiNode {
     // Build aggregate memory over a bulk Phi, preserving every precise slice
     // which the bulk has already excluded.  The named alias is newly supplied
     // (or replaces its old slice).
-    MemMergeNode aggregate(Node bulk, int alias, Node precise) {
-        MemMergeNode mmm = new MemMergeNode(null,bulk);
+    MemJoinNode aggregate(Node bulk, int alias, Node precise) {
+        MemJoinNode mmm = new MemJoinNode(null,bulk);
         for( int old = _aliases.nextSetBit(0); old >= 0; old = _aliases.nextSetBit(old+1) )
             { assert old != alias; mmm.alias(old,precisePhi(old));}
         mmm.alias(alias,precise);
@@ -271,14 +270,16 @@ public class BulkMemPhiNode extends PhiNode {
         return CodeGen.CODE.add(mphi);
     }
 
-    // A bulk summary ignores private unescaped slots in MemMerge inputs. Follow the
+    // A bulk summary ignores private unescaped slots in MemJoin inputs. Follow the
     // same slots that splitting will expose, including across loop backedges.
     // A visited cycle contributes TOP; its incoming definitions supply the bound.
     private static TypeMem sliceBound(Node mem, int alias, BitSet visit) {
         if( visit.get(mem._nid) ) return TypeMem.TOP;
         visit.set(mem._nid);
-        if( mem instanceof MemMergeNode merge )
-            return sliceBound(merge.alias(alias),alias,visit);
+        if( mem instanceof MemJoinNode merge && !merge.isSlice() ) {
+            if( merge.hasAlias(alias) ) return merge.sliceType(alias,merge);
+            return sliceBound(merge.pub(),alias,visit);
+        }
         if( mem instanceof BulkMemPhiNode bulk ) {
             TypeMem bound = TypeMem.TOP;
             for( int i = 1; i < bulk.nIns(); i++ )
@@ -299,7 +300,7 @@ public class BulkMemPhiNode extends PhiNode {
 
     // Select an alias already split out of a predecessor's bulk memory.
     private Node preciseInput(Node mem, int alias) {
-        if( mem instanceof MemMergeNode mmm )
+        if( mem instanceof MemJoinNode mmm )
             return mmm.alias(alias);
         if( mem instanceof BulkMemPhiNode bulk && bulk.isSplit(alias) )
             return bulk.precisePhi(alias);
@@ -307,10 +308,10 @@ public class BulkMemPhiNode extends PhiNode {
     }
 
     // Every alias excluded by a bulk default must be supplied explicitly.
-    static boolean checkMerge(MemMergeNode mmm) {
+    static boolean checkMerge(MemJoinNode mmm) {
         if( !(mmm.in(1) instanceof BulkMemPhiNode bulk) ) return true;
         for( int alias = bulk._aliases.nextSetBit(0); alias >= 0; alias = bulk._aliases.nextSetBit(alias+1) )
-            if( mmm.explicitAlias(alias)==null )
+            if( !mmm.hasAlias(alias) )
                 return false;
         return true;
     }

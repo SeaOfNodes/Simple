@@ -110,9 +110,9 @@ public class Serialize {
 
         BAOS baos = new BAOS();
         // A - Print the C0DE header; last byte is the version number.
-        // Format 12: TypeSet defaults and finite exception words replace XInt.
+        // Format 13: MemJoin triples replace MemMerge and Escape nodes.
         // Earlier object formats must be rebuilt.
-        baos.write('C').write('0').write('D').write('C');
+        baos.write('C').write('0').write('D').write('D');
 
         // Count unique Types
         var types = new HashMap<Type,Integer>();
@@ -144,6 +144,9 @@ public class Serialize {
             }
             if( n instanceof ParmNode parm ) parm._declaredType.gather(types);
             if( n instanceof TypeNode con ) con._con .gather(types);
+            if( n instanceof MemJoinNode join )
+                for( int i=0; i<join.size(); i++ )
+                    if( join.fld(i)!=null ) join.fld(i).gather(types);
         }
         stopType.gather(types);
         startType.gather(types);
@@ -276,8 +279,6 @@ public class Serialize {
             int count = n.nIns();
             for( int j=0; j<count; j++ ) {
                 if( !writeInput(n,j,anodes) ) continue;
-                if( n instanceof MemMergeNode mem && j>=2 )
-                    baos.packed2(mem.aliasAt(j));
                 Node def = n.in(j);
                 Integer idx = def==null ? Integer.valueOf(0) : anodes.get(def);
                 // Imported function constants retain their symbol, not a body.
@@ -341,8 +342,8 @@ public class Serialize {
         Type.TAGOFFS();
 
         // A - Read a header
-        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='C' )
-            throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file");
+        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='D' )
+            throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file "+elf._file);
 
         // B - Packed read of #strings, then strings
         int ndependents = bais.packed4(); // Number of dependent object files
@@ -374,8 +375,8 @@ public class Serialize {
         String[] strs = elf._strs;
         if( strs == null ) {
             // A - Read a header
-            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'C' )
-                throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file" );
+            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'D' )
+                throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file "+elf._file );
 
             // B - Packed read of #strings, then strings
             int ndependents = bais.packed4(); // Number of dependent object files
@@ -520,17 +521,11 @@ public class Serialize {
 
         // Node edges
         for( Node n : nodes ) {
-            int len = n instanceof MemMergeNode mem ? mem.readSize() : n.nIns();
+            int len = n.nIns();
             for( int i = 0; i<len; i++ ) {
-                int fileAlias = n instanceof MemMergeNode && i>=2 ? bais.packed2() : 0;
                 int idx = bais.packed2();
                 Node def = idx==0 ? null : nodes.at(idx-1);
-                // Remap only explicit slices; omitted aliases use the default.
-                if( n instanceof MemMergeNode mem && i>=2 ) {
-                    if( def==null ) continue;
-                    int alias = aliases.map(fileAliases,fileAlias);
-                    mem.alias(alias,def);
-                } else n.setDefX(i,def);
+                n.setDefX(i,def);
                 // Call's output[0] is always the CallEnd
                 if( n instanceof CallEndNode cend && i==0 ) {
                     var outs = cend.call()._outputs;

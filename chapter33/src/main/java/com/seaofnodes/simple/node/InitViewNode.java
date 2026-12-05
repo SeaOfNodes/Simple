@@ -4,6 +4,12 @@ import com.seaofnodes.print.ExprPrinter;
 import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.type.*;
 
+
+// A 'self' pointer, with a deep TypeStruct whose fields are `scalar` if NOT
+// initialized, and otherwise their current value.  Used to make sure we do not
+// read uninitialized memory.  Removed after TypeCheck, or if we can prove not
+// needed.
+
 /** A program-point view of self.  Memory proves which slots may be read;
  *  their values still come from ordinary Loads.  Erased after TypeCheck. */
 public class InitViewNode extends TypeNode {

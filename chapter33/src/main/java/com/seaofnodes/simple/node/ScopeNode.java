@@ -16,7 +16,7 @@ import java.util.*;
  * The Scope node is purely a parser helper - it tracks names to nodes with a
  * stack of variables.
  */
-public class ScopeNode extends MemMergeNode {
+public class ScopeNode extends MemJoinNode {
 
     /**
      * The control is a name that binds to the currently active control

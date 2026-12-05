@@ -303,7 +303,7 @@ public abstract class GlobalCodeMotion {
         visit.set(def._nid);
         for( Node out : def._outputs )
             if( out instanceof MemOpNode ld && ld._isLoad && late[ld._nid]==null ) work.push(ld);
-        if( def instanceof MemMergeNode )
+        if( def instanceof MemJoinNode )
             for( int i=1; i<def.nIns(); i++ )
                 if( def.in(i)!=null ) wakeLoads(def.in(i),late,work,visit);
     }
@@ -325,7 +325,7 @@ public abstract class GlobalCodeMotion {
                         lca = anti_dep(load,phi.region().cfg(i),load.mem().cfg0(),lca,null,anti);
             } else {
                 // Hunt for clobbering stores
-                assert mem instanceof MemOpNode || mem instanceof EscapeNode ||
+                assert mem instanceof MemOpNode || mem instanceof MemJoinNode ||
                     mem instanceof CallNode || mem instanceof CLInitNode;
                 assert late[mem._nid]!=null;
                 lca = anti_dep(load,late[mem._nid],mem.cfg0(),lca,mem,anti);

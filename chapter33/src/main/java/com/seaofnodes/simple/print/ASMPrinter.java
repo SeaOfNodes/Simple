@@ -54,8 +54,7 @@ public final class ASMPrinter extends AssemblyAdapter<Node> {
         if( n instanceof PhiNode || n instanceof ProjNode )
             if( n._type instanceof TypeMem || n._type instanceof TypeRPC ) return true;
         if( postAlloc() && n instanceof CalleeSaveNode ) return true;
-        if( n instanceof MemMergeNode ) return true;
-        if( n instanceof EscapeNode ) return true;
+        if( n instanceof MemJoinNode ) return true;
         return n.getClass()==ConstantNode.class;
     }
     @Override public boolean postAlloc() { return _code._phase.ordinal()>CodeGen.Phase.RegAlloc.ordinal() ||

@@ -64,9 +64,8 @@ public class SimpleGraphAdapter extends GraphAdapter<Node> {
         if( n instanceof RegionNode && i == 0 ) return Role.ASSOC;
         // Preserve known slot roles even when an input is not attached/typed yet.
         if( i == 0 || n instanceof RegionNode || n instanceof StopNode ) return Role.CTRL;
-        if( n instanceof MemMergeNode ||
-            (i == 1 && (n instanceof MemOpNode || n instanceof ReturnNode || n instanceof CallNode)) ||
-            (n instanceof EscapeNode && i >= 2) ) return Role.MEM;
+        if( n instanceof MemJoinNode ) return i>=2 && (i-2)%3==2 ? Role.DATA : Role.MEM;
+        if( i == 1 && (n instanceof MemOpNode || n instanceof ReturnNode || n instanceof CallNode) ) return Role.MEM;
         Node def = n.in(i);
         if( def instanceof CFGNode ) return Role.CTRL;
         if( def != null && isMem(def) ) return Role.MEM;

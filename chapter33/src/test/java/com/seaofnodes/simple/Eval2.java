@@ -316,10 +316,9 @@ public abstract class Eval2 {
         case ModNode      mod  -> mod.mode()==1
             ? (Object)(x(mod.in(2))==0 ? 0L : x(mod.in(1)) % x(mod.in(2)))
             : (Object)(d(mod.in(1)) % d(mod.in(2)));
-        case EscapeNode   esc  -> esc(esc);
         case FunPtrNode   fptr -> con(fptr._con);
         case LoadNode     ld   -> load(ld);
-        case MemMergeNode merge-> "$mem";
+        case MemJoinNode join -> join(join);
         case MinusNode    sub  -> sub.mode()==1 ? (Object)(- x(sub.in(1))) : (Object)(- d(sub.in(1)));
         case MulNode      mul  -> mul.mode()==1
             ? (Object)(x(mul.in(1)) *  x(mul.in(2)))
@@ -392,14 +391,15 @@ public abstract class Eval2 {
         };
     }
 
-    // Escapes of constant memory actually needs to set the memory
-    private static Object esc(EscapeNode esc) {
-        if( esc.priv() instanceof ConstantNode con ) {
+    // Publishing constant private memory initializes the corresponding field.
+    private static Object join(MemJoinNode join) {
+        for( int i=0; i<join.size(); i++ )
+        if( join.fld(i)!=null && join.priv(i) instanceof ConstantNode con ) {
             TypeMem mem = (TypeMem)con._type;
             Object val = con(mem._t);
-            TypeMemPtr tmp = (TypeMemPtr)esc.self()._type;
-            int idx = layout(tmp._obj).findAlias(esc.fld()._alias);
-            Object[] fs = (Object[])val(esc.self());
+            TypeMemPtr tmp = (TypeMemPtr)join.self(i)._type;
+            int idx = layout(tmp._obj).findAlias(join.fld(i)._alias);
+            Object[] fs = (Object[])val(join.self(i));
             if( tmp._obj.isAry() ) {
                 assert idx==0; // length field
                 assert (Long)val==fs.length;

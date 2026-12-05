@@ -223,12 +223,11 @@ public class riscv extends Machine {
         case ConstantNode con -> con(con);
         case DivNode      div -> div.mode()==2 ? new DivFRISC(div) : new DivRISC(div);
         case ModNode      mod -> mod.mode()==2 ? new ModFNode(mod) : new DivRISC(mod);
-        case EscapeNode   esc -> new EscapeNode(esc);
         case FunNode      fun -> new FunRISC(fun);
         case FunPtrNode  fptr -> fptr(fptr);
         case IfNode       iff -> jmp(iff);
         case LoadNode      ld -> ld(ld);
-        case MemMergeNode mem -> new MemMergeNode(mem);
+        case MemJoinNode mem -> new MemJoinNode(mem);
         case MinusNode    neg -> {
             if( neg.mode()==2 ) throw Utils.TODO();
             yield new NegRISC(neg);

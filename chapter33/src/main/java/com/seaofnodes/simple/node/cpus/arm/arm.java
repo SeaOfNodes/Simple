@@ -52,7 +52,7 @@ public class arm extends Machine {
     static final long WR_BITS = 0x7FFFFFFFL; // All the GPRs, not RSP
     static final RegMask WMASK = new RegMask(WR_BITS);
 
-    // Float mask from(d0–d31)
+    // Float mask from(d0â€“d31)
     static final long FP_BITS = 0xFFFFFFFFL<<D0;
     static final RegMask DMASK = new RegMask(FP_BITS);
 
@@ -319,12 +319,11 @@ public class arm extends Machine {
         case ConstantNode con-> con(con);
         case DivNode div     -> div.mode()==2 ? new DivFARM(div) : new DivARM(div);
         case ModNode mod     -> mod.mode()==2 ? new ModFNode(mod) : new ModARM(mod);
-        case EscapeNode esc  -> new EscapeNode(esc);
         case FunNode fun     -> new FunARM(fun);
         case FunPtrNode  fptr -> fptr(fptr);
         case IfNode iff      -> jmp(iff);
         case LoadNode ld     -> ld(ld);
-        case MemMergeNode mem-> new MemMergeNode(mem);
+        case MemJoinNode mem-> new MemJoinNode(mem);
         case MinusNode neg   -> {
             if( neg.mode()==2 ) throw Utils.TODO();
             yield new NegARM(neg);

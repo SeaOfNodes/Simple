@@ -36,7 +36,7 @@ public class SchedulingTest {
         Node no = new CProjNode(iff,1,"False").init();
         RegionNode region = new RegionNode(null,null,yes,no).init();
         Node phi = new BulkMemPhiNode("mem",region,ret.mem(),ret.mem()).init();
-        Node mem = new MemMergeNode(null,phi).init();
+        Node mem = new MemJoinNode(null,phi).init();
         Node load = new LoadNode(null,"[]",2,ctrl,mem,code.con(TypeMemPtr.BOT),code.con(TypeInteger.ZERO)).init();
         ret.setDef(0,region);
         ret.setDef(2,load);

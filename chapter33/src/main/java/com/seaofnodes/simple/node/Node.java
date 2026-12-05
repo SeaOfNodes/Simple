@@ -72,8 +72,8 @@ public abstract class Node extends BaseNode<Node> implements Cloneable {
     public enum Tag {
         Add,And,BulkMemPhi,EQ,NE,LT,LE,ULT,
         CallEnd,Call,ConFldOff,Con,CLInit,CProj,
-        Div,Escape,Extern,ExternOffset,Fun,FunPtr,Guard,
-        If,Load,Loop,MemMerge,MemPhi,Minus,Mul,
+        Div,Extern,ExternOffset,Fun,FunPtr,Guard,
+        If,Load,Loop,MemJoin,MemPhi,Minus,Mul,
         New,Never,Not,Or,Parm,Phi,Proj,PtrToInt,
         ReadOnly,Return,Region,RoundF32,
         Sar,Shl,Shr,Start,StartCU,StopCU,Stop,Store,Sub,
@@ -120,13 +120,12 @@ public abstract class Node extends BaseNode<Node> implements Cloneable {
             case Mod    ->    new ModNode(null,null,(byte)bais.packed1());
             case CProj ->     CProjNode.make(bais,strs);
             case Con   ->  ConstantNode.make(bais     ,types);
-            case Escape->    EscapeNode.make(bais     ,types);
             case Extern->    ExternNode.make(bais,strs,types);
             case ExternOffset-> new ExternOffsetNode(strs[bais.packed2()]);
             case FunPtr->    FunPtrNode.make(bais,     types);
             case Fun   ->       FunNode.make(bais,strs,types);
             case Load  ->       new LoadNode(bais,strs,types,fileAliases,aliases);
-            case MemMerge->MemMergeNode.make(bais);
+            case MemJoin ->MemJoinNode.make(bais,types,fileAliases,aliases);
             case MemPhi->    MemPhiNode.make(bais,strs,types,fileAliases,aliases);
             case BulkMemPhi-> BulkMemPhiNode.make(bais,strs,types,fileAliases,aliases);
             case New   ->       NewNode.make(bais     ,types);

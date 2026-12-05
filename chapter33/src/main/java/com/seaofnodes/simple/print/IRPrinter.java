@@ -12,7 +12,7 @@ public final class IRPrinter extends IRAdapter<Node> {
         new com.seaofnodes.print.IRPrinter<>(new IRPrinter());
     @Override public boolean global(Node n) { return n.isConst(); }
     @Override public String type(Node n) { return n._type==null ? "" : n._type.str(); }
-    @Override public String inputMark(Node n, Node def) { return n instanceof MemMergeNode && def instanceof MemMergeNode ? "^" : " "; }
+    @Override public String inputMark(Node n, Node def) { return n instanceof MemJoinNode && def instanceof MemJoinNode ? "^" : " "; }
     @Override public Kind kind(Node n) {
         if( n instanceof StartCUNode ) return Kind.UNIT;
         if( n instanceof StopCUNode ) return Kind.UNIT;

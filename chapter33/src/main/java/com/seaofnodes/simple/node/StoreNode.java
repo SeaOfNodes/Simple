@@ -77,7 +77,7 @@ public class StoreNode extends MemOpNode {
     @Override
     public Type compute() {
         Type val  = val()._type;
-        Type mem0 = mem()._type;
+        Type mem0 = _alias>1 && mem() instanceof MemJoinNode join ? join.sliceType(_alias,this) : mem()._type;
         Type ptr0 = ptr()._type;
         // Validate argument types
         if( ptr0.isHigh() || mem0.isHigh() )
@@ -151,21 +151,21 @@ public class StoreNode extends MemOpNode {
 
         assert !(mem()._type instanceof TypeMem mem) || _alias == 1 || mem._alias == 1 || _alias == mem._alias;
 
-        // Simple store-after-MemMerge to a known alias can bypass.  Happens when inlining.
+        // Simple store-after-MemJoin to a known alias can bypass.  Happens when inlining.
         Node mem = mem();
-        if( _alias != 1 && mem instanceof MemMergeNode merge ) {
-            setDef(1,merge.alias(_alias));
-            return this;
+        if( _alias != 1 && mem instanceof MemJoinNode merge ) {
+            Node slice=merge.alias(_alias);
+            if( slice!=mem ) { setDef(1,slice); return this; }
         }
 
         Field fld;
         if( _alias==1 && ptr()._type instanceof TypeMemPtr tmp && (fld=tmp._obj.field(_name)) != null && _size != 0 ) {
-            // Expand Store(bulkMem,alias#1) into MemMerge(bulkMem,#N:Store(bulkMem,alias#N)).
+            // Expand Store(bulkMem,alias#1) into MemJoin(bulkMem,#N:Store(bulkMem,alias#N)).
 
             // Normally I'd like to just drop in this xform and move on, but
             // users of the bulk Store memory might nontheless depend on the
             // sharp memory type (e.g. I64) from the store's memory.  Using the
-            // MemMerge means using the bulk memory which e.g. might be BOT.
+            // MemJoin means using the bulk memory which e.g. might be BOT.
             // Check for store users with the same alias, and use the new store
             // directly, preserving the sharper graph.
             Node st = new StoreNode(_loc,_name,fld._alias,fld._t,in(0),mem,ptr(),off(),val(),_init,_size).peephole();
@@ -178,9 +178,9 @@ public class StoreNode extends MemOpNode {
                     i--;        // setDef removed use from this Store's outputs
                 }
             }
-            MemMergeNode mmm = mem instanceof BulkMemPhiNode bulk
+            MemJoinNode mmm = mem instanceof BulkMemPhiNode bulk
                 ? bulk.aggregate(mem,fld._alias,st)
-                : new MemMergeNode(null,mem);
+                : new MemJoinNode(null,mem);
             if( !(mem instanceof BulkMemPhiNode) )
                 mmm.alias(fld._alias,st);
             return mmm.init();
@@ -277,7 +277,7 @@ public class StoreNode extends MemOpNode {
         return switch( use ) {
         case MemOpNode mem -> mem._alias;
         case MemPhiNode phi -> phi._alias;
-        case EscapeNode esc -> esc.pub()==this ? esc.fld()._alias : 0;
+        case MemJoinNode join -> join.isSlice() && join.pub(0)==this ? join.sliceAlias() : 0;
         default -> 0;
         };
     }

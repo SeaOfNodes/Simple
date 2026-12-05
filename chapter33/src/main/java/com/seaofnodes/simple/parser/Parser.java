@@ -264,7 +264,7 @@ public class Parser {
     // precise alias update.  ScopeNode treats this as one opaque value.
     Node mergeAlias(Node bulk, int alias, Node precise) {
         assert bulk != null : "Missing bulk memory for alias #"+alias;
-        MemMergeNode merge = new MemMergeNode(null,bulk);
+        MemJoinNode merge = new MemJoinNode(null,bulk);
         merge.alias(alias,precise);
         return peep(merge);
     }

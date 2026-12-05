@@ -69,9 +69,10 @@ final class ArrayInitializers {
         Node result=new ArrayInitNode(P.ctrl(),mem,self,len,
                                       generator ? -1 : values.size(),site,values).peephole().keep();
         Node prior=P.mem();
-        P.mem(P.mergeAlias(prior,length._alias,new EscapeNode(length,result,slen.unkeep(),prior).peephole()));
-        prior=P.mem();
-        P.mem(P.mergeAlias(prior,body._alias,new EscapeNode(body,result,mem,prior).peephole()));
+        MemJoinNode join=new MemJoinNode(null,prior);
+        join.join(length,prior,slen.unkeep(),result,false);
+        join.join(body  ,prior,mem          ,result,false);
+        P.mem(join.peephole());
         mem.unkeep(); self.unkeep(); len.unkeep();
         for( Node value : values ) value.unkeep();
         result.unkeep();

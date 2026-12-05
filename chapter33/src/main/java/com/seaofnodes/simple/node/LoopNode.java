@@ -62,7 +62,7 @@ public class LoopNode extends RegionNode {
         Node top = ConstantNode.raw(Type.TOP);
         top.setDef(0,fun);
         top.init();
-        MemMergeNode memout = new MemMergeNode();
+        MemJoinNode memout = new MemJoinNode();
         memout.addDef(f); // placeholder for control
         memout.addDef(top);
         for( Node u : _outputs )

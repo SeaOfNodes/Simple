@@ -308,12 +308,11 @@ public class x86_64_v2 extends Machine {
         case ConstantNode con -> con(con);
         case DivNode      div -> div.mode()==2 ? new DivFX86(div) : new DivX86(div);
         case ModNode      mod -> mod.mode()==2 ? new ModFNode(mod) : new DivX86(mod);
-        case EscapeNode   esc -> new EscapeNode(esc);
         case FunNode      fun -> new FunX86(fun);
         case FunPtrNode  fptr -> fptr(fptr);
         case IfNode       iff -> jmp(iff);
         case LoadNode      ld -> ld(ld);
-        case MemMergeNode mem -> new MemMergeNode(mem);
+        case MemJoinNode mem -> new MemJoinNode(mem);
         case MinusNode    neg -> neg.mode()==2 ? new NegFX86(neg) : new NegX86(neg);
         case MulNode      mul -> mul.mode()==2 ? new MulFX86(mul) : mul(mul);
         case NewNode      nnn -> new NewX86(nnn);

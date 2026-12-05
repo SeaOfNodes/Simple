@@ -4,6 +4,7 @@ import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.type.TypeInteger;
 import com.seaofnodes.simple.type.TypeMem;
+import com.seaofnodes.simple.type.TypeMemPtr;
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.type.TypeStruct;
@@ -12,13 +13,38 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class BulkMemPhiTest {
+    @Test public void testJoinedPrivateSliceSurvivesBulkPhi() {
+        for( boolean borrow : new boolean[]{false,true} ) {
+            CodeGen code=new CodeGen("");
+            code._phase=CodeGen.Phase.Lower;
+            Field field=Field.make("count",TypeInteger.I32,55,false);
+            TypeStruct shape=TypeStruct.make("JoinedCount",false,field);
+            Node defaults=code.con(TypeMem.START);
+            Node priv=code.con(TypeMem.makePrivate(shape));
+            MemJoinNode joined=new MemJoinNode(null,defaults)
+                .join(field,defaults,priv,code.con(TypeMemPtr.make(shape)),borrow).init();
+            Node ctrl=new CProjNode(code._start,0,"Ctrl").init();
+            Node iff=new IfNode(ctrl,code.con(TypeInteger.BOOL)).init();
+            RegionNode region=new RegionNode(null,null,
+                new CProjNode(iff,0,"True").init(),
+                new CProjNode(iff,1,"False").init()).init();
+            BulkMemPhiNode bulk=new BulkMemPhiNode("$mem",region,joined,defaults).init();
+            // The public input equals the default, but the private update must
+            // still be split out before the bulk Phi bypasses the join.
+            MemJoinNode split=(MemJoinNode)bulk.idealize();
+            assertTrue(split.hasAlias(55));
+            assertTrue(((BulkMemPhiNode)split.pub()).isSplit(55));
+            assertEquals(55,((TypeMem)split.alias(55)._type)._alias);
+        }
+    }
+
     @Test public void testHighMemoryArmKeepsEscapeBound() {
         CodeGen code = new CodeGen("");
         code._phase = CodeGen.Phase.Lower;
         code.recordPublicAliases(TypeStruct.make("Visible",false,Field.make("method",Type.BOTTOM,55,true)));
         Node defaults = code.con(TypeMem.START);
         Node method = code.con(TypeMem.make(55,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
-        MemMergeNode fields = new MemMergeNode(null,defaults);
+        MemJoinNode fields = new MemJoinNode(null,defaults);
         fields.alias(55,method);
         fields.init();
         Node ctrl = new CProjNode(code._start,0,"Ctrl").init();
@@ -27,7 +53,7 @@ public class BulkMemPhiTest {
             new CProjNode(never,0,"True").init(),
             new CProjNode(never,1,"False").init()).init();
         BulkMemPhiNode bulk = new BulkMemPhiNode("$mem",region,fields,code.con(Type.TOP)).init();
-        MemMergeNode split = (MemMergeNode)bulk.idealize();
+        MemJoinNode split = (MemJoinNode)bulk.idealize();
         assertTrue("Splitting a synthetic exit must not widen memory",split._type.isa(bulk._type));
         assertSame(TypeSet.of(4),((TypeMem)split.alias(55)._type)._escFs);
     }
@@ -37,7 +63,7 @@ public class BulkMemPhiTest {
         code._phase = CodeGen.Phase.Lower;
         Node defaults = code.con(TypeMem.START);
         Node method = code.con(TypeMem.make(55,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
-        MemMergeNode fields = new MemMergeNode(null,defaults);
+        MemJoinNode fields = new MemJoinNode(null,defaults);
         fields.alias(55,method);
         fields.init();
         assertSame("A private unescaped slice does not publish its contents",
@@ -48,7 +74,7 @@ public class BulkMemPhiTest {
             new CProjNode(iff,0,"True").init(),
             new CProjNode(iff,1,"False").init()).init();
         BulkMemPhiNode bulk = new BulkMemPhiNode("$mem",region,fields,defaults).init();
-        MemMergeNode split = (MemMergeNode)bulk.idealize();
+        MemJoinNode split = (MemJoinNode)bulk.idealize();
         Node precise = split.alias(55);
         assertTrue("A new slice must not inherit an escape bound that excludes its method",
                    precise.compute().isa(precise._type));
@@ -65,7 +91,7 @@ public class BulkMemPhiTest {
             Node method = code.con(TypeMem.make(alias,Type.BOTTOM,false,false,false,TypeSet.of(4),TypeSet.EMPTY));
             for( boolean reachable : new boolean[]{false,true} ) {
                 Node defaults = code.con(TypeMem.START.makeFrom(TypeSet.EMPTY,reachable ? TypeSet.of(alias) : TypeSet.EMPTY));
-                MemMergeNode fields = new MemMergeNode(null,defaults);
+                MemJoinNode fields = new MemJoinNode(null,defaults);
                 fields.alias(alias,method);
                 fields.init();
                 assertEquals(alias==55 || reachable,((TypeMem)fields._type)._escFs.contains(4));
@@ -74,7 +100,7 @@ public class BulkMemPhiTest {
         }
     }
 
-    // Reduced from Capitalize's Lower-phase failure. A precise MemMerge slot
+    // Reduced from Capitalize's Lower-phase failure. A precise MemJoin slot
     // may still be supplied by bulk memory which covers the requested alias.
     @Test public void testBulkInPreciseSlot() {
         CodeGen code=new CodeGen("");
@@ -90,7 +116,7 @@ public class BulkMemPhiTest {
         // collapse before the surrounding aggregate gets another peephole.
         RegionNode done=new RegionNode(null,null,region,code.XCTRL).init();
         MemPhiNode precise=new MemPhiNode("$4",4,done,bulk,m1).init();
-        MemMergeNode merge=new MemMergeNode(null,m0);
+        MemJoinNode merge=new MemJoinNode(null,m0);
         merge.alias(4,precise);
         merge.init();
         Node folded=precise.peepholeOpt();
