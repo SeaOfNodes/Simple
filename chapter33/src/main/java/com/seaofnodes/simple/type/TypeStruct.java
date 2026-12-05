@@ -152,6 +152,8 @@ public class TypeStruct extends Type {
         Field[] fs = new Field[_fields.length];
         for( int i=0; i<_fields.length; i++ ) {
             if( _fields[i]._extern ) { fs[i] = _fields[i]; continue; }
+            // BOT means unwritten, including during SCCP. TOP would disappear
+            // at a merge with a written path and hide missing initialization.
             fs[i] = _fields[i].makeFrom(TypeScalar.BOT);
         }
         return make(_name,_open,_fref,fs);
