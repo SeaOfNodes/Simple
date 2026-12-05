@@ -2,11 +2,28 @@ package com.seaofnodes.simple;
 
 import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.node.*;
-import com.seaofnodes.simple.type.TypeMem;
+import com.seaofnodes.simple.type.*;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class MemMergeTest {
+    @Test public void testUnknownPrivateShapeBoundsStoredReferences() {
+        CodeGen code=new CodeGen("return 0;").parse();
+        TypeFunPtr callback=TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.BOT,7);
+        TypeStruct shape=TypeStruct.make("PrivateCallback",false,Field.make("callback",callback,21,true));
+        Node base=ConstantNode.raw(TypeMem.makePrivate(Type.BOTTOM).makeFrom(TypeSet.EMPTY,TypeSet.EMPTY));
+        StoreNode store=new StoreNode(null,"callback",21,callback,code._start,base,
+            code.con(TypeMemPtr.make(shape)),code.con(TypeInteger.ZERO),code.con(callback),true).init();
+        MemMergeNode mem=new MemMergeNode(null,base);
+        mem.alias(21,store);
+        Type bound=mem.compute();
+        base._type=TypeMem.makePrivate(shape);
+        store._type=store.compute();
+        TypeMem precise=(TypeMem)mem.compute();
+        assertTrue(precise._escFs.contains(7));
+        assertTrue("Learning the private shape must refine the old result",precise.isa(bound));
+    }
+
     @Test public void testDenseAliasesAndDefaults() {
         CodeGen code = new CodeGen("");
         Node defaults = code.con(TypeMem.START), value = code.con(TypeMem.BOT).keep();

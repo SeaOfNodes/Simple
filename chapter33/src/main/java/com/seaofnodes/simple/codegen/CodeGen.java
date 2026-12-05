@@ -377,7 +377,10 @@ public class CodeGen {
             if( fidx==0 ? summary.name().equals(TypeStruct.addClzPrefix(cu._cname)+".<clinit>")
                         : summary.sig().fidx()==fidx ) {
                 if( _stop._inputs.find(cu._stop)==-1 ) add(_stop).addDef(cu._stop);
-                return summary.install(this,cu);
+                FunNode fun = summary.install(this,cu);
+                fun.summary().bindCallees();
+                fun.summary().linkCallees();
+                return fun;
             }
         return null;
     }

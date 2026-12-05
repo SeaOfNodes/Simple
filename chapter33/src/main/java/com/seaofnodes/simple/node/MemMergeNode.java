@@ -110,7 +110,9 @@ public class MemMergeNode extends Node {
         // Is this a single private instance memory?
         if( defmem._one ) {
             if( !(defmem._t instanceof TypeStruct ts) )
-                return defmem;
+                // Stores can introduce references even when the default has
+                // none. An unknown shape must bound the shaped result below.
+                return defmem.escapes(defmem._t);
             // Perfect singleton memory, so all updates are parallel and
             // independent and stack.
             for( int i=2; i<nIns(); i++ ) {

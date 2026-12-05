@@ -9,14 +9,49 @@ import java.util.HashMap;
 public class SummaryNode extends CFGNode implements MultiNode {
 
     public TypeTuple _state;
-    // Callees and touched class initializers, by FIDX, for class-init cycle checks.
+    // Callees and touched class initializers, by FIDX. Used for class-init
+    // cycle checks and to retain callees until their call sites are loaded.
     public final int[] _classDependencyFIDXs;
+    // Inputs [2,_args) are actual arguments; the remaining inputs retain
+    // callees whose call sites are still inside this unloaded body.
+    private final int _args;
 
     public SummaryNode(TypeTuple state, int[] classDependencyFIDXs, Node... inputs) {
         super(inputs);
         _state = state;
         _classDependencyFIDXs = classDependencyFIDXs;
+        _args = inputs[0] instanceof FunNode fun ? 2+fun.sig().nargs() : inputs.length;
         CodeGen.CODE.add(CodeGen.CODE._globalEscapes);
+    }
+
+    // Bind after all summaries have been installed, so forward references
+    // can use ordinary graph edges rather than another linker-side table.
+    public void bindCallees() {
+        assert nIns()==_args;
+        if( _classDependencyFIDXs==null ) return;
+        for( int fidx : _classDependencyFIDXs ) {
+            if( fidx==0 ) continue; // Unknown callbacks are covered by escapes.
+            FunNode fun = CodeGen.CODE._link(fidx);
+            if( (fun==null || fun.isDead()) && CodeGen.CODE._phase!=null &&
+                CodeGen.CODE._phase.ordinal()>CodeGen.Phase.Opto.ordinal() )
+                fun = CodeGen.CODE.restoreFunction(fidx);
+            if( fun!=null && !fun.isDead() )
+                addDef(new FunPtrNode(fun.sig(),CodeGen.CODE._start,fun.ret()).init());
+        }
+    }
+
+    public boolean references(FunPtrNode ptr) {
+        for( int i=_args; i<nIns(); i++ ) if( in(i)==ptr ) return true;
+        return false;
+    }
+
+    // SCCP activates these defaults only when this summary becomes reachable.
+    // A dependency does not publish the callee's function pointer.
+    public void linkCallees() {
+        for( int i=_args; i<nIns(); i++ ) {
+            FunPtrNode ptr = (FunPtrNode)in(i);
+            if( ptr.ret()!=null ) Opto.linkStart(CodeGen.CODE,ptr.fun());
+        }
     }
 
     @Override public String label() { return "Summary"; }
@@ -26,7 +61,7 @@ public class SummaryNode extends CFGNode implements MultiNode {
         // A library summary does not forget escapes already present in the caller.
         TypeMem mem = in(1)._type instanceof TypeMem m ? m : in(1)._type.isHigh() ? TypeMem.TOP : TypeMem.BOT;
         mem = (TypeMem)mem.meet(_state.mem());
-        for( int i = firstArgument(); i<nIns(); i++ ) {
+        for( int i = firstArgument(); i<_args; i++ ) {
             Type arg = in(i)._type;
             // Only opaque arguments can hide identities supplied by outside code.
             TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(this) : TypeMem.BOT;
@@ -39,7 +74,7 @@ public class SummaryNode extends CFGNode implements MultiNode {
         dep.addDepForwards(this);
         if( dep.addDepForwards(in(0))._type.isHigh() ) return TypeMem.START;
         TypeMem mem = (TypeMem)_state.mem();
-        for( int i = firstArgument(); i<nIns(); i++ ) {
+        for( int i = firstArgument(); i<_args; i++ ) {
             Type arg = dep.addDepForwards(in(i))._type;
             TypeMem outside = TypeMem.opaque(arg) ? CodeGen.CODE._start.outside(dep) : TypeMem.BOT;
             mem = mem.escapesFrom(arg,outside);

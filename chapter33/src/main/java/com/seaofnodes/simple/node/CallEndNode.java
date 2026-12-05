@@ -123,7 +123,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
         for( int i=1; i<nIns(); i++ )
             state = (TypeTuple)state.meet(in(i)._type);
         // Keep a live continuation even before any callee exit is reachable.
-        // Otherwise a transient no-return result can tear down the caller
+        // Otherwise, a transient no-return result can tear down the caller
         // and lose class-init dependencies before SCCP finds those exits.
         if( state.ctl()==Type.XCONTROL )
             return TypeTuple.make(Type.CONTROL,TypeMem.TOP,Type.TOP);
@@ -137,7 +137,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
     }
 
     public byte maybeInline() {
-        byte intrinsic=Intrinsic.tryInline(this);
+        byte intrinsic = Intrinsic.tryInline(this);
         if( intrinsic>0 ) return intrinsic;
         byte inline = inlineCandidate(false);
         if( CodeGen.CODE._midAssert )
@@ -154,11 +154,13 @@ public class CallEndNode extends CFGNode implements MultiNode {
     public boolean loadForInline() {
         CodeGen code = CodeGen.CODE;
         if( code._phase!=CodeGen.Phase.IterPostOpto || nIns()!=2 ||
-            !(in(1) instanceof ReturnNode ret) || ret.fun().summary()==null ) return false;
+            !(in(1) instanceof ReturnNode ret) || ret.fun().summary()==null )
+            return false;
         // Fetch bodies only for calls in functions compiled from source here.
         // Calls inside imported functions become eligible when inlined into one.
         if( !(in(0) instanceof CallNode call) || !call.fun().isFromSource() ||
-            inlineCandidate(true)<=0 ) return false;
+            inlineCandidate(true)<=0 )
+            return false;
         code.loadForInline(ret.fun()._compunit);
         return true;
     }
@@ -167,7 +169,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
     // policy, but can only estimate the size of a summarized body.
     private byte inlineCandidate(boolean loading) {
         if( _inline < -2 ) return -2; // Never
-        if( _folding ) return -2;     // No, and will collapse anyways
+        if( _folding ) return -2;     // No, and will collapse anyway
         if( !(in(0) instanceof CallNode call) ) return -2; // malformed because mid-death
 
         if( nIns()!=2 ) return -1;    // Not exactly 1 link, but can change

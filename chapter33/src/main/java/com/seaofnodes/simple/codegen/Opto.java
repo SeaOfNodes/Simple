@@ -200,10 +200,10 @@ abstract public class Opto {
         }
     }
 
-    // Function is now reachable by unknown callers through Start.  The
+    // Function is reachable by escaped or still-summarized callers through Start. The
     // Memory and callback defaults read Start's changing outside state.
     // Scalar defaults remain constants; hidden self uses the owning class.
-    static void linkStart( CodeGen code, FunNode fun ) {
+    public static void linkStart( CodeGen code, FunNode fun ) {
         assert !fun.isDead();
         StartCUNode start = fun._compunit._start;
         if( !fun.unknownCallers() ) {
@@ -235,6 +235,10 @@ abstract public class Opto {
             count++;
             Type oval = n._type, nval = n.compute();
             if( n instanceof CLInitNode init ) init.link();
+            // A nonreturning summary can still call other functions. Use entry
+            // reachability, not its returned control, even if nval is unchanged.
+            if( n instanceof SummaryNode summary && !summary.in(0)._type.isHigh() )
+                summary.linkCallees();
             // Remember possible peephole work without walking the graph again.
             // SCCP can still fall back to the old type, so filter at the end.
             if( nval!=oldTypes.atX(n._nid) || n.isUnlocked() ) changes.push(n);

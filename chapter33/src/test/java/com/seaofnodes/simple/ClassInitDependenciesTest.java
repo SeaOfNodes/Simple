@@ -27,6 +27,23 @@ import org.junit.runners.model.Statement;
 import static org.junit.Assert.*;
 
 public class ClassInitDependenciesTest {
+    @Test public void testInitializedFlagAcrossCallers() throws Exception {
+        for( String name : new String[]{"_read_noInline","read_noInline"} )
+          for( boolean both : new boolean[]{true,false} ) {
+            CodeGen code=compile("A",Map.of("A","""
+                int state=0;
+                val _read_noInline={ -> B.value; };
+                int value=0;
+                if(arg) { state=1; value=B.value; value+=_read_noInline(); }
+                else { state=2; BEFORE value+=_read_noInline(); }
+                """.replace("BEFORE",both ? "value=B.value;" : "").replace("_read_noInline",name),"B","int value=arg;"),123);
+            CLInitNode touch=code._stop.walk(n -> n instanceof CLInitNode init &&
+                init.fun()._name.endsWith(name) ? init : null);
+            if( both && name.startsWith("_") ) assertNull("Every caller has already initialized B",touch);
+            else assertNotNull("An uninitialized or unknown caller still needs the check",touch);
+        }
+    }
+
     @Test public void testLoweringPreservesLoopTree() throws Exception {
         Path root=tempDir("lower-loops-");
         Files.writeString(root.resolve("A.smp"),"int value=arg;");

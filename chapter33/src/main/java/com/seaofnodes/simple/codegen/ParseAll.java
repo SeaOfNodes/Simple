@@ -106,6 +106,9 @@ public abstract class ParseAll {
         // Load all pre-compiled CompUnits
         for( CompUnit cu : NEEDS_LOAD )
             loadSummaries(code,cu);
+        for( CompUnit cu : NEEDS_LOAD )
+            for( Node ret : cu._stop._inputs )
+                ((ReturnNode)ret).fun().summary().bindCallees();
 
         // Many types will have been declared cyclically either internally or
         // across multiple compilation units.
@@ -260,6 +263,7 @@ public abstract class ParseAll {
         cunit._clz = (TypeStruct)Parser.TYPES.get(TypeStruct.addClzPrefix(cunit._cname));
         StartNode lstart = (StartNode)elf._nodes.at(0);
         StopNode  lstop  = ( StopNode)elf._nodes.last();
+        Ary<SummaryNode> replaced = new Ary<>(SummaryNode.class);
 
         // Add all new loaded functions to the linker table
         for( Node n : lstop._inputs ) {
@@ -274,6 +278,8 @@ public abstract class ParseAll {
                 FunNode old = code._link(fun.sig().fidx());
                 code.link(fun);
                 if( old!=null && old.summary()!=null && !old.isDead() ) {
+                    // Keep outgoing references until the loaded calls are linked.
+                    replaced.add(old.summary().keep());
                     old.ret().keep();
                     for( int i = 1; i<old.nIns(); i++ )
                         if( old.in(i) instanceof CallNode call ) {
@@ -297,6 +303,10 @@ public abstract class ParseAll {
             code.releaseReplacedNode(oldStart);
             int idx = code._stop._inputs.find(oldStop);
             if( idx!=-1 ) code._stop.delDef(idx);
+            // Retained summary defaults can still use the old memory input.
+            // Merge it before protecting the new projection from DCE below.
+            ProjNode newMem = cunit._start.proj(1);
+            if( oldMem!=null && !oldMem.isDead() && newMem!=null && oldMem!=newMem ) oldMem.subsume(newMem);
             oldStart.subsume(cunit._start);
         }
         // Saved types describe the library's original compilation.  Repair
@@ -305,6 +315,16 @@ public abstract class ParseAll {
         ProjNode startMem = cunit._start.proj(1);
         if( startMem!=null ) code.keepUntilFinalize(startMem);
         Iter.imports(code,elf._nodes);
+
+        // Deserialization may omit an entry's default. Other unloaded bodies
+        // can still reference it, via FunPtrs moved from the old Return above.
+        for( Node n : elf._nodes )
+            if( n instanceof FunNode fun && !fun.isDead() && fun.hasSummaryCallers() )
+                Opto.linkStart(code,fun);
+        Iter.repair(code);
+        for( Node n : elf._nodes )
+            if( n instanceof CallNode call && !call.isDead() ) call.idealize();
+        for( SummaryNode summary : replaced ) code.add(summary.unkeep());
 
         // Add the new top-level loaded class
         Parser.TYPES.put(cunit._clz._name,cunit._clz);

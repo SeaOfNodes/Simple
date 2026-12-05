@@ -4,6 +4,8 @@ import com.seaofnodes.simple.parser.Parser;
 import com.seaofnodes.simple.codegen.*;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.type.TypeInteger;
+import com.seaofnodes.simple.type.TypeTuple;
+import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.util.Ary;
 import java.io.IOException;
 import java.nio.file.*;
@@ -11,6 +13,72 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SelectiveLoadingTest {
+    @Test public void testNonreturningSummaryRetainsCallees() throws Exception {
+        Path root=library("summary-nonreturning-");
+        Ary<String> paths=new Ary<>(new String[]{root.toString()});
+        object(root,paths,"Library","""
+            var _state=0;
+            val _helper_noInline={ -> _state=1; };
+            val spin_noInline={ -> _helper_noInline(); while(1) {} return 7; };
+            """);
+        CodeGen code=new CodeGen(null,root.toString(),paths,"Main",
+            "Library.spin_noInline(); return 7;",123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.IterPostOpto);
+        assertSame(Type.XCONTROL,function(code,"spin_noInline").summary()._state.ctl());
+        FunNode helper=function(code,"_helper_noInline");
+        assertTrue(helper.hasSummaryCallers());
+        assertTrue("Calls before a nonreturning exit still execute",helper.unknownCallers());
+    }
+
+    @Test public void testUnreachableSummaryCycleIsNotARoot() throws Exception {
+        Path root=library("summary-cycle-");
+        Ary<String> paths=new Ary<>(new String[]{root.toString()});
+        object(root,paths,"Library","""
+            val _left_noInline={ i64 x -> x ? _right_noInline(x-1) : 0; };
+            val _right_noInline={ i64 x -> x ? _left_noInline(x-1) : 1; };
+            val entry_noInline={ i64 x -> _left_noInline(x); };
+            """);
+        for( long seed : new long[]{1,123,987654321} ) {
+            CodeGen code=new CodeGen(null,root.toString(),paths,"Main","""
+                val _false_noInline={ -> false; };
+                if(_false_noInline()) return Library.entry_noInline(((arg<<32)>>32));
+                return 7;
+                """,seed,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+            CompUnit library=code._compunits.get("Library");
+            for( FunNode fun : code._linker )
+                assertTrue("A cycle of summary references must not root its functions",
+                    fun==null || fun.isDead() || fun._compunit!=library);
+            assertEquals("7",Eval2.eval(code,0));
+        }
+    }
+
+    @Test public void testSummaryCalleeDefaultAndRelease() throws Exception {
+        Path root=library("summary-callees-");
+        Ary<String> paths=new Ary<>(new String[]{root.toString()});
+        object(root,paths,"Library","""
+            val _helper_noInline={ int x -> x+1; };
+            val entry_noInline={ int x -> _helper_noInline(x); };
+            """);
+        CodeGen code=new CodeGen(null,root.toString(),paths,"Main",
+            "return Library.entry_noInline(((arg<<32)>>32));",123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.IterPostOpto);
+        FunNode helper=function(code,"_helper_noInline");
+        assertTrue("An unloaded caller retains the default",helper.unknownCallers());
+        assertTrue(helper.hasSummaryCallers());
+        assertFalse("A summary call does not publish its target",
+            ((TypeTuple)code._start._type).mem()._escFs.contains(helper.sig().fidx()));
+
+        code.loadForInline(code._compunits.get("Library"));
+        code._iter.iterate(code);
+        helper=function(code,"_helper_noInline");
+        assertFalse("Concrete calls replace the summary references",helper.hasSummaryCallers());
+        assertEquals("Only escapes can retain the default after loading",
+            ((TypeTuple)helper._compunit._start._type).mem()._escFs.contains(helper.sig().fidx()),helper.unknownCallers());
+        assertTrue(helper.nIns()>1);
+        code.driver(CodeGen.Phase.TypeCheck);
+        assertEquals("42",Eval2.eval(code,41));
+    }
+
     @Test public void testSharedConstantsInSeparateObjects() throws Exception {
         Path root = library("shared-constants-");
         Path src = Files.createDirectory(root.resolve("src"));

@@ -91,6 +91,20 @@ public class FunNode extends RegionNode {
     // An unloaded body's Summary is constructed before every other user.
     public SummaryNode summary() { return nOuts()>0 && out(0) instanceof SummaryNode summary ? summary : null; }
 
+    // Different sharpened FunPtrs can denote this same FIDX. Inspect their
+    // graph uses, not pointer use counts, to find still-unmaterialized calls.
+    public boolean hasSummaryCallers() {
+        if( _ret==null ) return false;
+        for( Node use : _ret._outputs )
+            if( use instanceof FunPtrNode ptr ) {
+                addDep(ptr); // Removing a summary use can release the default.
+                for( Node user : ptr._outputs )
+                    if( user instanceof SummaryNode summary && summary.references(ptr) &&
+                        !addDep(summary.in(0))._type.isHigh() ) return true;
+            }
+        return false;
+    }
+
     // This invocation compiles the defining CompUnit from source. Imported
     // functions still belong to a CompUnit, but its _src is null.
     public boolean isFromSource() { return _compunit!=null && _compunit._src!=null; }
@@ -202,6 +216,7 @@ public class FunNode extends RegionNode {
         // - Must be past pessimistic Iter, which discovers and links calls
         //   through class-field loads and other initially imprecise values.
         // - FIDX is not in the escape set
+        // - No live unloaded summary still holds a call dependency
         // Concrete callers keep the body alive; FinalizeIR retains surviving
         // functions for emission without giving them unknown callers.
         // After serialization this can be a native entry for saved callers.
@@ -209,7 +224,7 @@ public class FunNode extends RegionNode {
             (CODE._phase==null || CODE._phase.ordinal()<CodeGen.Phase.Serialize.ordinal()) ) {
             boolean preOpto = CodeGen.CODE._phase == null ||
                 CodeGen.CODE._phase.ordinal() < CodeGen.Phase.Opto.ordinal();
-            if( !preOpto && !start.escapedFIDX(_sig.fidx()) && _ret!=null ) {
+            if( !preOpto && !start.escapedFIDX(_sig.fidx()) && !hasSummaryCallers() && _ret!=null ) {
                 // CLInit has a call edge but no Return edge. Keep a called
                 // body's Return rooted even after dropping unknown callers.
                 if( !isClz() || nIns()<=2 ) {
