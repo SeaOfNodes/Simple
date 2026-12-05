@@ -132,7 +132,7 @@ public class Serialize {
             if( n instanceof CallEndNode cend ) cend._rpc.gather(types);
             if( n instanceof FunNode fun ) {
                 fun.sig().gather(types);
-                TypeTuple state = (TypeTuple)fun.ret()._type;
+                TypeTuple state = fun.returnState();
                 TypeMem mem = (TypeMem)state.mem();
                 // Retention can happen on a path that never returns. The
                 // unit's escape summary includes those native-call effects.
@@ -473,6 +473,12 @@ public class Serialize {
         Type[] types = tread.types();
         String[] strs = tread.strs();
         GlobalBits fileAliases = tread.fileAliases();
+        // The saved CFG has structural exits. Keep its nonreturning summaries
+        // available for diagnostics when a body is loaded later for inlining.
+        HashMap<Integer,TypeTuple> nonreturning = new HashMap<>();
+        for( FunctionSummary summary : elf._functions )
+            if( summary.state().ctl()==Type.XCONTROL )
+                nonreturning.put(summary.sig().fidx(),summary.state());
 
         // D - Read the nodes
 
@@ -498,6 +504,7 @@ public class Serialize {
             if( n instanceof FunNode fun ) {
                 assert cu != null;
                 fun._compunit = cu;
+                fun._semanticReturn=nonreturning.get(fun.sig().fidx());
                 if( fun._name==null || fun._name.isEmpty() ) fun._name=fidxs.symbol(fun.sig().fidx());
             }
             if( n instanceof ExternNode ext && ext._con instanceof TypeFunPtr tfp && tfp.isConstant() ) {

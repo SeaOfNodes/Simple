@@ -88,7 +88,10 @@ public class IterPeeps {
             // Inlined, run peeps until clean again
             if( inlined ) { didInline = true; continue; }
             // No more candidates, check the defer list
-            if( !didInline ) break; // No more progress, so all the "maybe inline after cleanup" do not progress
+            if( !didInline ) {
+                if( code.updateLoopTrees() ) continue;
+                break; // No more progress, so deferred calls cannot inline.
+            }
             // Some inlining happened, retry all the "try again after cleanup" calls
             didInline = false;
             code.addAll(defer);

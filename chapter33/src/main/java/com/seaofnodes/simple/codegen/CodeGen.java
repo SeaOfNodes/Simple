@@ -27,10 +27,10 @@ public class CodeGen {
         Opto,                   // SCCP, numeric modes, seed the peephole worklist
         IterPostOpto,           // Peepholes and inlining using SCCP results
         FinalizeIR,             // Field layout, offset cleanup, function/CU roots
+        LoopTree,               // Normalize loops and insert structural exits
         TypeCheck,              // Last check for bad programs
         Serialize,              // Save ideal IR, including opaque class initialization
         Lower,                  // Expand checked class initialization to ordinary IR
-        LoopTree,               // Build a loop tree; break infinite loops
         Unlink,                 // Unlink call sites before machine code generation
         Select,                 // Convert to target hardware nodes
         Schedule,               // Global schedule (code motion) nodes
@@ -196,6 +196,7 @@ public class CodeGen {
         step(target, Phase.IterPostOpto, this::iterPostOpto, dump);
         // Field layouts; field symbols become constant offsets
         step(target, Phase.FinalizeIR,   this::finalizeIR,   dump);
+        step(target, Phase.LoopTree,     this::loopTree,     dump);
         // Final error check - bad programs fail here
         step(target, Phase.TypeCheck,    this::typeCheck,    dump);
         // Save reloadable ideal IR for a later seperate compilation
@@ -203,9 +204,6 @@ public class CodeGen {
         // Eval2 executes ideal operations, including CLInit, directly. Only
         // machine compilation expands them before scheduling.
         step(target, Phase.Lower, () -> { if( cpu!=null ) lower(); }, dump);
-        // Compute the loop-tree, used for approximating exec frequencies for
-        // scheduling and register allocation
-        step(target, Phase.LoopTree,     this::loopTree,     dump);
         // Detach call-graph edges; ideal execution retains unloaded summaries
         // as dispatch targets and schedules their bodies on first use.
         step(target, Phase.Unlink, () -> unlink(cpu!=null), dump);
@@ -540,7 +538,7 @@ public class CodeGen {
 
     // ---------------------------
     // Last check for bad programs
-    public CodeGen typeCheck() { return phase(Phase.TypeCheck, _phase==Phase.FinalizeIR, () -> TypeCheck.run(this)); }
+    public CodeGen typeCheck() { return phase(Phase.TypeCheck, _phase==Phase.LoopTree, () -> TypeCheck.run(this)); }
 
     // ---------------------------
     // TypeCheck queued surviving CLInits during its existing error walk.
@@ -551,8 +549,28 @@ public class CodeGen {
     // ---------------------------
     // Build the loop tree; break never-exit loops
     public CodeGen loopTree() {
-        return phase(Phase.LoopTree, (_phase==Phase.Lower || _phase==Phase.TypeCheck || _phase==Phase.Serialize),
-                     () -> _start.buildLoopTree(_linker,_stop));
+        return phase(Phase.LoopTree, _phase==Phase.FinalizeIR, () -> {
+            _start.buildLoopTree(_linker,_stop);
+            Iter.repair(this); // Structural exits can change Return/Stop bounds.
+            _iter.iterate(this);
+        });
+    }
+
+    // Only inlining changes loop nesting after normalization. Lowered diamonds
+    // inherit their enclosing loop; rebuild only callers that receive code.
+    private WorkList<FunNode> _loopWork;
+    public void invalidateLoopTree(FunNode fun) {
+        if( _start._ltree==null ) return;
+        if( _loopWork==null ) _loopWork=new WorkList<>();
+        _loopWork.push(fun);
+    }
+    boolean updateLoopTrees() {
+        if( _loopWork==null || _loopWork.isEmpty() ) return false;
+        FunNode fun;
+        while( (fun=_loopWork.pop())!=null )
+            if( !fun.isDead() && !fun._type.isHigh() ) fun.rebuildLoopTree(_stop);
+        Iter.repair(this);
+        return true;
     }
 
     // ---------------------------
@@ -593,7 +611,7 @@ public class CodeGen {
         unlink(true);
     }
     private void unlink(boolean removeImports) {
-        phase(Phase.Unlink, _phase==Phase.LoopTree, () -> {
+        phase(Phase.Unlink, (_phase==Phase.Lower || _phase==Phase.TypeCheck || _phase==Phase.Serialize), () -> {
             _start.setDef(2,null); // Releases the compiler-only escape analysis.
             if( removeImports ) Unlink.run(this,true);
             else Unlink.forEval(this,_start,_stop);

@@ -27,6 +27,36 @@ import org.junit.runners.model.Statement;
 import static org.junit.Assert.*;
 
 public class ClassInitDependenciesTest {
+    @Test public void testLoweringPreservesLoopTree() throws Exception {
+        Path root=tempDir("lower-loops-");
+        Files.writeString(root.resolve("A.smp"),"int value=arg;");
+        CodeGen code=new CodeGen(root.toString(),root.resolve("obj").toString(),null,"Main",
+            "int i=0; while(i<arg) { i+=A.value+1; } return i;",123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.TypeCheck);
+        var loops=new java.util.IdentityHashMap<LoopNode,CFGNode.LoopTree>();
+        int[] touches={0};
+        code._start.walk(n -> {
+            if( n instanceof LoopNode loop && !(loop instanceof StartNode) ) loops.put(loop,loop._ltree);
+            if( n instanceof CLInitNode init && init.loopDepth()>0 ) touches[0]++;
+            return null;
+        });
+        assertFalse(loops.isEmpty());
+        assertTrue("Exercise class initialization inside a loop",touches[0]>0);
+        CFGNode.LoopTree outer=code._start._ltree;
+        code.driver(CodeGen.Phase.Lower,"x86_64_v2","SystemV");
+        assertSame(outer,code._start._ltree);
+        for( var entry : loops.entrySet() )
+            if( !entry.getKey().isDead() ) assertSame(entry.getValue(),entry.getKey()._ltree);
+        code._start.walk(n -> {
+            if( n instanceof CFGNode cfg && !cfg.isDead() && !cfg._type.isHigh() &&
+                !(cfg instanceof StartNode) && !(cfg instanceof StopNode) &&
+                cfg.fun()!=null && cfg.fun().summary()==null )
+                assertNotNull("Missing containing loop for "+cfg.label(),cfg._ltree);
+            return null;
+        });
+        code.driver(CodeGen.Phase.Encoding,"x86_64_v2","SystemV");
+    }
+
     @Test public void testPrivateInitializerCallEdges() throws Exception {
         for( long seed : new long[]{1,123,987654321} ) {
             Path root = tempDir("private-roots-");
@@ -551,6 +581,18 @@ public class ClassInitDependenciesTest {
         object(dir,dir,"Spin","val spin_noInline={ -> while(1) {} return 7; };");
         CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
             "Main","Spin.spin_noInline(); return 7;",123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+        FunNode spin=code._stop.walk(n -> n instanceof FunNode f && f._name.endsWith("spin_noInline") ? f : null);
+        assertNotNull(spin);
+        assertNotNull(spin.summary());
+        assertSame(Type.XCONTROL,spin.returnState().ctl());
+        assertNull(Eval2.eval(code,0,10));
+    }
+
+    @Test public void testInlineNonreturningObject() throws Exception {
+        Path dir=tempDir("nonreturning-inline-");
+        object(dir,dir,"Spin","val spin={ -> while(1) {} return 7; };");
+        CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+            "Main","Spin.spin(); return 7;",123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
         assertNull(Eval2.eval(code,0,10));
     }
 

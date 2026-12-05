@@ -13,6 +13,52 @@ import static org.junit.Assert.*;
 import static org.junit.Assert.fail;
 
 public class Chapter18Test {
+    @Test public void testLateInlineNonreturningLoop() {
+        CodeGen code = new CodeGen("val spin_noInline={ -> while(1) {} }; if(arg) spin_noInline(); return 7;")
+            .driver(Phase.TypeCheck);
+        FunNode spin = code._stop.walk(n -> n instanceof FunNode f && f._name.endsWith("spin_noInline") ? f : null);
+        assertNotNull(spin);
+        CallEndNode end = code._stop.walk(n -> n instanceof CallEndNode c && c.nIns()==2 && c.in(1)==spin.ret() ? c : null);
+        assertNotNull(end);
+        spin._name="spin";
+        code.add(end);
+        code._iter.iterate(code);
+        assertTrue(end.isDead());
+        assertEquals("7",Eval2.eval(code,0));
+        assertNull(Eval2.eval(code,1,10));
+    }
+
+    @Test public void testLateInlineLoopTree() {
+        CodeGen code = new CodeGen("""
+            val work_noInline = { i64 n -> i64 j=0; while(j<n) j++; return j; };
+            val keep_noInline = { i64 n -> i64 j=0; while(j<n) j+=2; return j; };
+            i64 i=0;
+            while(i<arg) { i=work_noInline(i)+1; }
+            return i+keep_noInline(arg);
+            """).driver(Phase.TypeCheck);
+        FunNode work = code._stop.walk(n -> n instanceof FunNode f && f._name.endsWith("work_noInline") ? f : null);
+        FunNode keep = code._stop.walk(n -> n instanceof FunNode f && f._name.endsWith("keep_noInline") ? f : null);
+        assertNotNull(work);
+        assertNotNull(keep);
+        LoopNode untouched = code._stop.walk(n -> n instanceof LoopNode l && !(l instanceof StartNode) && l.fun()==keep ? l : null);
+        assertNotNull(untouched);
+        CFGNode.LoopTree untouchedTree = untouched._ltree;
+        CallEndNode end = code._stop.walk(n -> n instanceof CallEndNode c && c.nIns()==2 && c.in(1)==work.ret() ? c : null);
+        assertNotNull(end);
+        LoopNode outer = end.call().loop();
+        CFGNode.LoopTree oldTree = outer._ltree;
+        // Permit this one call to inline after the initial normalization.
+        work._name="work";
+        code.add(end);
+        code._iter.iterate(code);
+        assertTrue("The late call was inlined",end.isDead());
+        assertNotSame("Rebuild the caller",oldTree,outer._ltree);
+        assertSame("Leave other functions alone",untouchedTree,untouched._ltree);
+        assertNotNull(code._stop.walk(n -> n instanceof LoopNode l && l!=outer &&
+                                     l._ltree!=null && l._ltree._par==outer._ltree ? l : null));
+        assertEquals("11",Eval2.eval(code,5));
+    }
+
     @Test public void testNeverExitLoopDepth() {
         String[] sources = {
             "if(arg) while(1) {} return 7;",
@@ -21,7 +67,7 @@ public class Chapter18Test {
             "int x=0; while(arg) { if(arg==2) while(1) { x++; } x++; arg--; } return x;"
         };
         for( String src : sources ) {
-            CodeGen code = new CodeGen(src).driver(CodeGen.Phase.LoopTree);
+            CodeGen code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
             int[] nevers = {0};
             code._stop.walk(n -> {
                 if( n instanceof FunNode fun )

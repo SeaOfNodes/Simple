@@ -257,6 +257,7 @@ public class CallEndNode extends CFGNode implements MultiNode {
         FunNode fun = ret.fun();
         CallNode call = call();
         assert fun.sig().isa(call.fptr()._type);
+        CodeGen.CODE.invalidateLoopTree(call.fun());
 
         // Clone first
         if( _inline==2 ) {

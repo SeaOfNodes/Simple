@@ -4,6 +4,7 @@ import com.seaofnodes.simple.parser.Parser;
 import com.seaofnodes.simple.codegen.CodeGen;
 import com.seaofnodes.simple.type.*;
 import com.seaofnodes.simple.util.Ary;
+import com.seaofnodes.simple.util.WorkList;
 
 import java.util.BitSet;
 import java.util.IdentityHashMap;
@@ -16,7 +17,7 @@ import java.util.IdentityHashMap;
  *  idepth is computed lazily upon first request, and is valid even in the
  *  Parser, and is used by peepholes during parsing and afterward.
  * <p>
- *  loop_depth is computed after optimization as part of scheduling.
+ *  loop_depth is computed before type checking and maintained through lowering.
  *
  *  Start - Block head; has constants and trailing Funs
  *  Region - Block head; has Phis.  Includes Fun and Parms.
@@ -222,6 +223,25 @@ public abstract class CFGNode extends Node {
 
         for( int i=0; i<work._len; i++ )
             pre = work.at(i)._bltWalk(pre,work.at(i),stop, post, work);
+        post.clear();
+    }
+
+    // Inlining has settled. Reconstruct just this caller's nesting, retaining
+    // the outer tree and every other function's loop descriptors.
+    public void rebuildLoopTree(StopNode stop) {
+        assert this instanceof FunNode;
+        WorkList<CFGNode> work = new WorkList<>();
+        work.push(this);
+        CFGNode cfg;
+        while( (cfg=work.popOnce())!=null ) {
+            cfg._pre=0;
+            cfg._ltree=null;
+            if( cfg instanceof ReturnNode ) continue;
+            for( Node use : cfg._outputs )
+                if( use instanceof CFGNode next && !cfg.skip(next) ) work.push(next);
+        }
+        BitSet post=CodeGen.CODE.visit();
+        _bltWalk(2,(FunNode)this,stop,post,new Ary<>(FunNode.class));
         post.clear();
     }
 

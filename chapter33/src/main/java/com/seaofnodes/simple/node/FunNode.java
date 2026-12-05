@@ -21,6 +21,10 @@ public class FunNode extends RegionNode {
 
     private TypeFunPtr _sig;    // Initial signature
     private ReturnNode _ret;    // Return pointer
+    // Never adds structural exits, not executions that return. Preserve the
+    // checked return state for diagnostics and separately compiled summaries.
+    public TypeTuple _semanticReturn;
+    public TypeTuple returnState() { return _semanticReturn==null ? (TypeTuple)ret()._type : _semanticReturn; }
 
     public String _name;        // Debug name
 
@@ -42,6 +46,7 @@ public class FunNode extends RegionNode {
         _name = fun._name;
         _compunit = fun._compunit;
         _extern = fun._extern;
+        _semanticReturn = fun._semanticReturn;
     }
     @Override public Tag serialTag() { return Tag.Fun; }
     @Override public void packed(BAOS baos, HashMap<String,Integer> strs, HashMap<Type,Integer> types, IdentityHashMap<Node,Integer> anodes ) {

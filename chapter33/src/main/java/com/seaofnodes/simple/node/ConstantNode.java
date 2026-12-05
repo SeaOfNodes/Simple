@@ -72,7 +72,11 @@ public class ConstantNode extends TypeNode {
     }
 
     @Override public String label() { return "Con"; }
-    @Override public Node copy() { return raw(this); }
+    @Override public Node copy() {
+        // Inlining clones function-local constants (including Never's TOP)
+        // before bodyEdge installs their new inputs. Machine copies retain edges.
+        return CodeGen.CODE._phase.ordinal()<CodeGen.Phase.Select.ordinal() ? copyEmpty() : raw(this);
+    }
 
 
     @Override

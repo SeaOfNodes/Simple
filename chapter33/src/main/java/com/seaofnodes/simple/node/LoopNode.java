@@ -49,8 +49,9 @@ public class LoopNode extends RegionNode {
         NeverNode iff = new NeverNode(1.2f,back()).init(); // Ideal never-branch
         CProjNode t = new CProjNode(iff,0,"True" ).init();
         CProjNode f = new CProjNode(iff,1,"False").init();
-        setDef(2,t);            // True continues loop, False (never) exits loop
+        CodeGen.CODE.add(this).setDef(2,t); // True continues loop, False (never) exits loop
         ReturnNode ret = fun.ret();
+        if( fun._semanticReturn==null ) fun._semanticReturn=fun.returnState();
         iff._ltree = t._ltree = _ltree;
         ret._ltree = f._ltree = fun._ltree;
 
@@ -60,6 +61,7 @@ public class LoopNode extends RegionNode {
         // executing. Keep synthetic nodes local; do not GVN into that graph.
         Node top = ConstantNode.raw(Type.TOP);
         top.setDef(0,fun);
+        top.init();
         MemMergeNode memout = new MemMergeNode();
         memout.addDef(f); // placeholder for control
         memout.addDef(top);
@@ -84,6 +86,9 @@ public class LoopNode extends RegionNode {
             ctrl.keep().addDef(f  );
             mem .keep().addDef(memout);
             expr.keep().addDef(top);
+            CodeGen.CODE.add(ctrl);
+            CodeGen.CODE.add(mem);
+            CodeGen.CODE.add(expr);
         } else {
             ctrl = f     .keep();
             mem  = memout.keep();

@@ -58,8 +58,13 @@ public class CProjNode extends CFGNode implements Proj {
         }
 
         // Flip a negating if-test, to remove the not
-        if( ctrl() instanceof IfNode iff && iff.pred() != null && addDep(iff.pred()) instanceof NotNode not )
-            return new CProjNode(new IfNode(iff.ctrl(),not.in(1)).peephole(),1-_idx,_idx==0 ? "False" : "True");
+        if( ctrl() instanceof IfNode iff && iff.pred() != null && addDep(iff.pred()) instanceof NotNode not ) {
+            IfNode flipped = new IfNode(iff.ctrl(),not.in(1));
+            flipped._ltree = iff._ltree;
+            CProjNode proj = new CProjNode(flipped.peephole(),1-_idx,_idx==0 ? "False" : "True");
+            proj._ltree = _ltree;
+            return proj;
+        }
 
         // Copy of some other input
         return ((MultiNode)ctrl()).pcopy(_idx,this);

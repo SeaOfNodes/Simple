@@ -13,3 +13,10 @@
 The root package retains `sys.java`, which loads the default Simple namespace.
 Java tests, the command-line driver, and the IR evaluator live under
 `src/test/java`; the Simple standard library lives under `src/main/smp`.
+
+Loop normalization runs after `FinalizeIR` and before `TypeCheck`. It builds the
+loop tree and gives infinite loops structural exits through `NeverNode`, while
+preserving their actual return state for diagnostics and serialized summaries.
+Lowering assigns new control nodes to the containing loop of the operation it
+expands. It does not rebuild the loop tree. Inlining after normalization queues
+the affected caller for a local rebuild once its peepholes have settled.

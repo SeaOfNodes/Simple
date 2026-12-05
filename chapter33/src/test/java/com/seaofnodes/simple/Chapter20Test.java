@@ -29,15 +29,19 @@ public class Chapter20Test {
         };
         for( String target : new String[]{"x86_64_v2","riscv","arm"} )
             for( String src : sources ) {
-                CodeGen code = new CodeGen(src).driver(CodeGen.Phase.RegAlloc,target,"SystemV");
+                CodeGen code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
+                assertNotNull(code._stop.walk(n -> n instanceof com.seaofnodes.simple.node.NeverNode ? n : null));
+                code.driver(CodeGen.Phase.RegAlloc,target,"SystemV");
                 com.seaofnodes.simple.codegen.RegAllocTestSupport.checkRegisters(code);
-                assertNotNull(code._stop.walk(n -> {
+                // Early normalization allows peepholes to fold Phi(value,TOP).
+                // Any TOP that survives must still need neither a register nor a split.
+                code._stop.walk(n -> {
                     if( n._type!=com.seaofnodes.simple.type.Type.TOP ) return null;
                     assertEquals(-1,code._regAlloc.regnum(n));
                     for( var use : n.outs() )
                         assertFalse(use instanceof com.seaofnodes.simple.node.SplitNode);
-                    return n;
-                }));
+                    return null;
+                });
                 code.encode();
             }
     }

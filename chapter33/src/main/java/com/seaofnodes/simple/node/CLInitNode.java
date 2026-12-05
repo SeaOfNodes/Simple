@@ -183,8 +183,8 @@ public class CLInitNode extends CFGNode implements MultiNode {
 
         // The callee establishes its parent before setting its own flag.
         IfNode iff = CodeGen.CODE.add(new IfNode(ctrl,ready()).init());
-        Node done = CodeGen.CODE.add(new CProjNode(iff,0,"True").init());
-        Node cold = CodeGen.CODE.add(new CProjNode(iff,1,"False").init());
+        CProjNode done = CodeGen.CODE.add(new CProjNode(iff,0,"True").init());
+        CProjNode cold = CodeGen.CODE.add(new CProjNode(iff,1,"False").init());
 
         Node fptr = new FunPtrNode(target.sig(),CodeGen.CODE._start,target.ret()).peephole();
         CallNode call = CodeGen.CODE.add(new CallNode(_loc,cold,memory,ptr(),arg,fptr).init());
@@ -198,9 +198,11 @@ public class CLInitNode extends CFGNode implements MultiNode {
         // the precise initializer effects already analyzed above.
         end.setType(end.compute());
         unlink();
-        Node called = CodeGen.CODE.add(new CProjNode(end,0,ScopeNode.CTRL).init());
+        CProjNode called = CodeGen.CODE.add(new CProjNode(end,0,ScopeNode.CTRL).init());
         Node after = CodeGen.CODE.add(new ProjNode(end,1,ScopeNode.MEM0).init());
         RegionNode region = CodeGen.CODE.add(new RegionNode(_loc,null,done,called).init());
+        // This diamond stays within the original operation's containing loop.
+        iff._ltree = done._ltree = cold._ltree = call._ltree = end._ltree = called._ltree = region._ltree = _ltree;
         Node merged = CodeGen.CODE.add(new BulkMemPhiNode(ScopeNode.MEM0,region,memory,after).init());
 
         // Replace the individual outputs; no tuple-pack node or second
