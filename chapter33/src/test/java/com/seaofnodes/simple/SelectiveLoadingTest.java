@@ -53,16 +53,16 @@ public class SelectiveLoadingTest {
     }
 
     @Test public void testSummaryCalleeDefaultAndRelease() throws Exception {
-        Path root=library("summary-callees-");
-        Ary<String> paths=new Ary<>(new String[]{root.toString()});
+        Path root = library("summary-callees-");
+        Ary<String> paths = new Ary<>(new String[]{root.toString()});
         object(root,paths,"Library","""
             val _helper_noInline={ int x -> x+1; };
             val entry_noInline={ int x -> _helper_noInline(x); };
             """);
-        CodeGen code=new CodeGen(null,root.toString(),paths,"Main",
+        CodeGen code = new CodeGen(null,root.toString(),paths,"Main",
             "return Library.entry_noInline(((arg<<32)>>32));",123,true,TypeInteger.BOT)
             .driver(CodeGen.Phase.IterPostOpto);
-        FunNode helper=function(code,"_helper_noInline");
+        FunNode helper = function(code,"_helper_noInline");
         assertTrue("An unloaded caller retains the default",helper.unknownCallers());
         assertTrue(helper.hasSummaryCallers());
         assertFalse("A summary call does not publish its target",
@@ -70,10 +70,15 @@ public class SelectiveLoadingTest {
 
         code.loadForInline(code._compunits.get("Library"));
         code._iter.iterate(code);
-        helper=function(code,"_helper_noInline");
+        helper = function(code,"_helper_noInline");
         assertFalse("Concrete calls replace the summary references",helper.hasSummaryCallers());
-        assertEquals("Only escapes can retain the default after loading",
-            ((TypeTuple)helper._compunit._start._type).mem()._escFs.contains(helper.sig().fidx()),helper.unknownCallers());
+        // Loading the direct call reveals no publication of the helper's
+        // function pointer. Neither Start may widen to include that FIDX.
+        assertFalse("Loading a direct caller must not publish its private callee",
+            ((TypeTuple)code._start._type).mem()._escFs.contains(helper.sig().fidx()));
+        assertFalse("The library Start must also exclude its private callee",
+            ((TypeTuple)helper._compunit._start._type).mem()._escFs.contains(helper.sig().fidx()));
+        assertFalse("With concrete callers and no escape, the default must be released",helper.unknownCallers());
         assertTrue(helper.nIns()>1);
         code.driver(CodeGen.Phase.TypeCheck);
         assertEquals("42",Eval2.eval(code,41));

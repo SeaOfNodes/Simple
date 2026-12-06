@@ -229,8 +229,13 @@ public class FunNode extends RegionNode {
                 // body's Return rooted even after dropping unknown callers.
                 if( !isClz() || nIns()<=2 ) {
                     StopCUNode stop = _compunit._stop;
-                    CODE.add(stop).delDef(stop._inputs.find(ret()));
-                    CODE.addAll(stop._outputs); // The outer Stop can drop an empty unit.
+                    // A replaced summary can outlive its Return while its
+                    // outgoing callee references are being released.
+                    int idx = stop._inputs.find(ret());
+                    if( idx!=-1 ) {
+                        CODE.add(stop).delDef(idx);
+                        CODE.addAll(stop._outputs); // The outer Stop can drop an empty unit.
+                    }
                 }
                 return removeDeadPath(1);
             } else {

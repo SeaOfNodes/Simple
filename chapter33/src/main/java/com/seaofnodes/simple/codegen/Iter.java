@@ -22,19 +22,26 @@ public abstract class Iter {
     private static Type iterImportReset(Type t) {
         if( t.isHigh() )
             return t.dual();
-        if( t instanceof TypeMem mem )
-            return TypeMem.make(mem._alias,iterImportReset(mem._t),mem._one,mem._clz,mem._final,TypeSet.FULL,TypeSet.FULL);
-        if( t instanceof TypeMemPtr )
+        // Saved escape identities are already rebased into this compilation.
+        // Repair adds escapes from the new callers. Seeding FULL here instead
+        // feeds spurious escapes around the Start/Stop cycle, where ordinary
+        // lifting cannot recover the exclusions.
+        switch( t ) {
+        case TypeMem mem ->
+            return TypeMem.make( mem._alias, iterImportReset( mem._t ), mem._one, mem._clz, mem._final, mem._escFs, mem._escAs );
+        case TypeMemPtr typeMemPtr ->
             return t.makeStorage();
-        if( t instanceof TypeStruct )
+        case TypeStruct typeStruct ->
             return t.makeStorage();
-        if( t instanceof TypeTuple tt ) {
+        case TypeTuple tt -> {
             TypeTuple rez = tt;
-            for( int i=0; i<tt._types.length; i++ ) {
-                Type tx = iterImportReset(tt._types[i]);
-                if( tx != tt._types[i] ) rez = rez.makeFrom(i,tx);
+            for( int i = 0; i < tt._types.length; i++ ) {
+                Type tx = iterImportReset( tt._types[i] );
+                if( tx != tt._types[i] ) rez = rez.makeFrom( i, tx );
             }
             return rez;
+        }
+        default -> {}
         }
         return t;
     }
