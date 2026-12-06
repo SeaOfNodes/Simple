@@ -46,7 +46,7 @@ public class ConstantNode extends TypeNode {
             CodeGen.CODE._phase.ordinal() > CodeGen.Phase.Lower.ordinal() )
             return raw(type);
         if( type instanceof TypeFunPtr tfp && tfp.isConstant() ) {
-            FunNode fun = CodeGen.CODE._link(tfp);
+            FunNode fun = CodeGen.CODE.link(tfp.fidx());
             if( fun != null )
                 return new FunPtrNode(tfp,CodeGen.CODE._start,fun.ret()).init();
             // TODO: A singleton FIDX can also emerge after merging and

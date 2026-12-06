@@ -28,6 +28,7 @@ public class CodeGen {
         IterPostOpto,           // Peepholes and inlining using SCCP results
         FinalizeIR,             // Field layout, offset cleanup, function/CU roots
         LoopTree,               // Normalize loops and insert structural exits
+        Allocation,             // Compute points-to facts; no storage changes yet
         TypeCheck,              // Last check for bad programs
         Serialize,              // Save ideal IR, including opaque class initialization
         Lower,                  // Expand checked class initialization to ordinary IR
@@ -197,6 +198,7 @@ public class CodeGen {
         // Field layouts; field symbols become constant offsets
         step(target, Phase.FinalizeIR,   this::finalizeIR,   dump);
         step(target, Phase.LoopTree,     this::loopTree,     dump);
+        step(target, Phase.Allocation,   this::allocation,   dump);
         // Final error check - bad programs fail here
         step(target, Phase.TypeCheck,    this::typeCheck,    dump);
         // Save reloadable ideal IR for a later seperate compilation
@@ -254,6 +256,10 @@ public class CodeGen {
         if( (dump & (1<<p2)) == 0 ) return;
         if( (dump & (1<<30)) != 0 )
             System.err.println("After "+_phase+":");
+        if( _phase==Phase.Allocation ) {
+            System.err.print(_allocation);
+            return;
+        }
         System.err.println(_phase.ordinal() >= Phase.LocalSched.ordinal()
                            ? asm(new SB()).toString()
                            : IRPrinter.prettyPrint(this));
@@ -553,7 +559,18 @@ public class CodeGen {
 
     // ---------------------------
     // Last check for bad programs
-    public CodeGen typeCheck() { return phase(Phase.TypeCheck, _phase==Phase.LoopTree, () -> TypeCheck.run(this)); }
+    public CodeGen typeCheck() {
+        if( _phase==Phase.LoopTree ) allocation();
+        return phase(Phase.TypeCheck, _phase==Phase.Allocation, () -> TypeCheck.run(this));
+    }
+
+    public Allocation _allocation;
+    public CodeGen allocation() {
+        return phase(Phase.Allocation, _phase==Phase.LoopTree, () -> {
+            _allocation = new Allocation(this);
+            if( Boolean.getBoolean("simple.pointsTo.dump") ) System.out.print(_allocation);
+        });
+    }
 
     // ---------------------------
     // TypeCheck queued surviving CLInits during its existing error walk.

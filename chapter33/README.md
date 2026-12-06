@@ -6,7 +6,23 @@ English | [日本語](README.ja.md)
 
 This chapter starts with the completed chapter 32 compiler. Automatic memory
 management will be introduced in small steps, keeping the full test suite passing.
-No new allocation analysis or reclamation is implemented yet.
+The `Allocation` phase follows loop normalization and computes points-to facts
+through the separate `PointsTo` analysis. It does not change the IR, choose
+storage, or insert reclamation.
+
+`PointsTo` is a flow-insensitive, field-sensitive inclusion analysis: one site
+per `NewNode` or static pointer constant, with weak field updates and one shared
+element field per array. Calls share callee facts; earlier inlining supplies
+context separation. Unloaded/native calls conservatively expose reference
+arguments and may return unknown storage or compatible escaped sites. These
+boundary approximations are not ownership or lifetime proofs.
+
+Tests can stop at `CodeGen.Phase.Allocation`, inspect
+`code._allocation._pointsTo`, and explicitly call `verify()` to recheck the
+fixed point. Normal compilation does not run that extra verification walk.
+Use `--dump-after-allocation` to print the facts, or set the JVM property
+`-Dsimple.pointsTo.dump=true` when running tests. `PointsToTest` covers local
+objects, fields, arrays, loops, recursion, escapes, and imported summaries.
 
 Unloaded function summaries retain their possible callees through function-pointer
 edges. These references keep a single default caller on each target without

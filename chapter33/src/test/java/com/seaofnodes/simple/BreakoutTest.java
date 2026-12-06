@@ -1,5 +1,8 @@
 package com.seaofnodes.simple;
 
+import com.seaofnodes.simple.codegen.CodeGen;
+import com.seaofnodes.simple.type.TypeInteger;
+import com.seaofnodes.simple.util.Ary;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -11,6 +14,15 @@ import static org.junit.Assert.*;
 
 // Exercise the actual Simple game and rasterizer in native code, without a window.
 public class BreakoutTest {
+    @Test public void testSourceLibraryFunctionPointerLifetime() throws Exception {
+        Path out=Files.createTempDirectory(Files.createDirectories(Path.of("build/objs")),"breakout-source-");
+        String source=Files.readString(Path.of("docs/examples/Breakout.smp"));
+        // Compile the complete game and sys sources. Folding debounce's
+        // action parameter must not reconnect _serve to a dead Return.
+        new CodeGen("src/main/smp",out.toString(),new Ary<>(new String[]{TestC.RELEASE_SYS_DIR}),
+            "Breakout",source,123,true,TypeInteger.BOT).driver(CodeGen.Phase.IterPostOpto);
+    }
+
     private static String game() throws Exception {
         String source = Files.readString(Path.of("docs/examples/Breakout.smp"));
         // Physics/rendering tests supply their own entry point. Input and

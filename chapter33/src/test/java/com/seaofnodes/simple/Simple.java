@@ -50,6 +50,7 @@ Options:
   --dump-after-opto        - dump intermediate representation after SCCP
   --dump-after-iter-post-opto - dump after SCCP-driven peepholes and inlining
   --dump-after-finalize-ir - dump after field layout and IR finalization
+  --dump-after-allocation  - dump points-to facts; allocation is analysis-only
   --dump-after-type-check  - dump intermediate representation after type check pass
   --dump-after-lower       - dump expanded class initialization before loop trees
   --dump-after-select      - dump intermediate representation after instruction selection pass
@@ -138,6 +139,7 @@ Options:
             case "--dump-after-type-check":   dump |=  1<<Phase.TypeCheck .ordinal()   ; break;
             case "--dump-after-lower":        dump |=  1<<Phase.Lower     .ordinal()   ; break;
             case "--dump-after-loop-tree":    dump |=  1<<Phase.LoopTree  .ordinal()   ; break;
+            case "--dump-after-allocation":   dump |=  1<<Phase.Allocation.ordinal()  ; break;
             case "--dump-after-select":       dump |=  1<<Phase.Select    .ordinal()   ; break;
             case "--dump-after-gcm":          dump |=  1<<Phase.Schedule  .ordinal()   ; break;
             case "--dump-after-local-sched":  dump |=  1<<Phase.LocalSched.ordinal()   ; break;
