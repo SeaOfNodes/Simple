@@ -73,9 +73,13 @@ public class BulkMemPhiNode extends PhiNode {
     @Override
     public Type compute() {
         Type t = super.compute();
-        return t instanceof TypeMem mem ? mem :
-            t==Type.BOTTOM ? TypeMem.BOT :
-            TypeMem.TOP;
+        if( !(t instanceof TypeMem mem) ) return t==Type.BOTTOM ? TypeMem.BOT : TypeMem.TOP;
+        if( mem.isHigh() ) return TypeMem.TOP;
+        // Split flags travel on their parallel precise Phis, just like values.
+        TypeSet inits=mem._inits;
+        for( int alias=_aliases.nextSetBit(0); alias>=0; alias=_aliases.nextSetBit(alias+1) )
+            inits=inits.without(alias);
+        return mem.withInits(inits);
     }
 
     @Override
@@ -229,10 +233,16 @@ public class BulkMemPhiNode extends PhiNode {
 
     private boolean readySlice(Node precise) {
         TypeMem mem = (TypeMem)_type;
-        TypeMem part = (TypeMem)precise._type;
+        TypeMem actual = (TypeMem)precise._type;
+        if( mem._inits.contains(actual._alias) && !actual._inits.contains(actual._alias) ) {
+            addDep(precise);
+            return false;
+        }
+        // Other initialization guarantees belong to the bulk remainder.
+        TypeMem part = actual.withInits(mem._inits);
         if( (!CodeGen.CODE.publicAlias(part._alias) && !mem._escAs.contains(part._alias)) || mem.meet(part).isa(mem) ) return true;
         precise.setType(precise.compute());
-        if( mem.meet(precise._type).isa(mem) ) return true;
+        if( mem.meet(((TypeMem)precise._type).withInits(mem._inits)).isa(mem) ) return true;
         addDep(precise);
         return false;
     }
@@ -262,9 +272,10 @@ public class BulkMemPhiNode extends PhiNode {
         // A private unescaped slice was excluded from that summary: include the
         // facts hidden in predecessor slices before wiring any cyclic Phis.
         TypeMem old = (TypeMem)_type;
+        TypeSet inits=old._inits.join(TypeSet.of(alias));
         if( !CodeGen.CODE.publicAlias(alias) && !old._escAs.contains(alias) )
             old = (TypeMem)old.meet(sliceBound(this,alias,new BitSet()));
-        mphi.setType(TypeMem.make(alias,old._t,old._one,old._clz,false,old._escFs,old._escAs));
+        mphi.setType(TypeMem.make(alias,old._t,old._one,old._clz,false,old._escFs,old._escAs,inits));
         for( int i=1; i<nIns(); i++ )
             mphi.addDef(CodeGen.CODE.add(preciseInput(in(i),alias)));
         return CodeGen.CODE.add(mphi);

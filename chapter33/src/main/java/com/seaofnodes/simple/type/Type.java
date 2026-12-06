@@ -612,6 +612,7 @@ public class Type /*implements Cloneable*/ {
                     mem._alias = aliases.map(fileAliases,mem._alias);
                 mem._escFs = remapBits(fileFidxs  ,fidxs  ,mem._escFs,GlobalBits.RESERVED);
                 mem._escAs = remapBits(fileAliases,aliases,mem._escAs,GlobalBits.RESERVED);
+                mem._inits = remapBits(fileAliases,aliases,mem._inits,GlobalBits.RESERVED);
             }
         }
 

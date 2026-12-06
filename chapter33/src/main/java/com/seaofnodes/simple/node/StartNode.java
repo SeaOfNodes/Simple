@@ -72,6 +72,9 @@ public class StartNode extends LoopNode implements MultiNode {
             : stop._type.isHigh() ? TypeMem.START : TypeMem.BOT;
         if( !(this instanceof StartCUNode) ) tmem = tmem.escapes(_foreign);
         else if( in(0) instanceof StartNode start ) tmem = tmem.escapes(start.outside(this));
+        // Escapes describe what outside callers can reach, not which class
+        // initializers have already executed before an arbitrary entry.
+        tmem = tmem.withInits(TypeSet.EMPTY);
         assert tmem._alias==1 && !tmem._one;
         return TypeTuple.make(Type.CONTROL,tmem,_arg);
     }

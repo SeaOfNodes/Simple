@@ -60,7 +60,8 @@ public class SummaryNode extends CFGNode implements MultiNode {
         if( in(0)._type.isHigh() ) return TypeTuple.STATE.dual();
         // A library summary does not forget escapes already present in the caller.
         TypeMem mem = in(1)._type instanceof TypeMem m ? m : in(1)._type.isHigh() ? TypeMem.TOP : TypeMem.BOT;
-        mem = (TypeMem)mem.meet(_state.mem());
+        TypeMem before=mem;
+        mem = ((TypeMem)mem.meet(_state.mem())).after(before).after(_state.mem());
         for( int i = firstArgument(); i<_args; i++ ) {
             Type arg = in(i)._type;
             // Only opaque arguments can hide identities supplied by outside code.

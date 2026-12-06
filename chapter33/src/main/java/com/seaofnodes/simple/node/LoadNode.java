@@ -86,6 +86,13 @@ public class LoadNode extends MemOpNode {
         if( pfld == null )
             return tmp.isHigh() || tmp._obj.isHigh() ? TypeScalar.TOP : TypeScalar.BOT;
 
+        // The bulk memory carries this monotone fact through calls and Phis;
+        // a precise slice may have been defined before another class initialized.
+        if( _name=="$init" && TypeStruct.startsClzPrefix(tmp._obj._name) &&
+            (mem._inits.contains(pfld._alias) ||
+             (mem()._type instanceof TypeMem bulk && bulk._inits.contains(pfld._alias))) )
+            return TypeInteger.TRUE;
+
         if( tmp._partial && (!mem._one || mem._clz) && pfld._t==TypeScalar.BOT ) return TypeScalar.BOT;
 
         Type t = pfld._t;
@@ -164,15 +171,6 @@ public class LoadNode extends MemOpNode {
         if( _alias == 1 )
             return null;
 
-        // Whole-memory parameters lose individual alias types. Recover the
-        // class flag from every caller without moving a load across a call.
-        // SCCP must have finished discovering callers before we remove it.
-        if( _name=="$init" && ptr._type instanceof TypeMemPtr clz &&
-            TypeStruct.startsClzPrefix(clz._obj._name) &&
-            CodeGen.CODE._phase.ordinal()>=CodeGen.Phase.IterPostOpto.ordinal() &&
-            classInitialized(mem,new BitSet()) )
-            return CodeGen.CODE.con(TypeInteger.TRUE);
-
         Node slice = CLInitNode.slice(mem,_alias,this);
         if( slice!=mem ) { setDef(1,slice); return this; }
 
@@ -246,38 +244,6 @@ public class LoadNode extends MemOpNode {
         return null;
     }
 
-    // A class flag has one global slot per alias. Unknown memory and cycles
-    // fail the proof; a cycle must not establish its own initialization.
-    private boolean classInitialized(Node mem, BitSet active) {
-        addDep(mem);
-        if( mem._type.isHigh() ) return true;
-        if( mem._type instanceof TypeMem tm && tm._alias==_alias && tm._t==TypeInteger.TRUE ) return true;
-        if( active.get(mem._nid) ) return false;
-        active.set(mem._nid);
-        boolean ready=false;
-        if( mem instanceof MemJoinNode merge && !merge.isSlice() )
-            ready=classInitialized(merge.alias(_alias),active);
-        else if( mem instanceof ProjNode proj && proj._idx==1 && proj.in(0) instanceof CLInitNode init ) {
-            addDep(init.ptr());
-            Field flag=init.flag();
-            ready=flag!=null && flag._alias==_alias;
-        }
-        else if( mem instanceof StoreNode st ) {
-            if( st._alias==_alias ) ready=addDep(st.val())._type==TypeInteger.TRUE;
-            else if( st._alias>1 ) ready=classInitialized(st.mem(),active);
-        } else if( mem instanceof PhiNode phi ) {
-            addDep(phi.region());
-            if( !phi.inProgress() ) {
-                ready=true;
-                for( int i=1; i<phi.nIns(); i++ )
-                    if( !addDep(phi.region().in(i))._type.isHigh() &&
-                        !classInitialized(phi.in(i),active) ) { ready=false; break; }
-            }
-        }
-        active.clear(mem._nid);
-        return ready;
-    }
-
     // Load a flavored zero from a New
     private Node zero(NewNode nnn) {
         // Object fields acquire values from their initializer's Stores.
@@ -336,9 +302,11 @@ public class LoadNode extends MemOpNode {
                 break;
             case ProjNode proj:
                 if( proj._idx==1 && proj.in(0) instanceof CLInitNode init ) {
-                    Node prior = init.pcopy(1,this);
-                    if( prior==null ) return null;
-                    mem = prior;
+                    addDep(init.ptr());
+                    addDep(init.ready());
+                    if( !init.bypass() ) return null;
+                    // A search must not materialize pcopy's memory facts.
+                    mem = init.mem();
                     break;
                 }
                 // New's memory is private; public memory is joined at Escape.

@@ -27,6 +27,67 @@ import org.junit.runners.model.Statement;
 import static org.junit.Assert.*;
 
 public class ClassInitDependenciesTest {
+    @Test public void testInitializationFromImportedReturn() throws Exception {
+        Path dir=tempDir("init-return-");
+        object(dir,dir,"B","int value=arg;");
+        object(dir,dir,"Library","val touch_noInline={ -> B.value; };");
+        for( long seed : new long[]{1,123,987654321} ) {
+            // Allocate local aliases before importing. The summary must use
+            // B's rebased flag, never one of these unrelated local fields.
+            CodeGen code=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+                "Main","int a=arg; int b=arg; int c=arg; Library.touch_noInline(); return B.value;",
+                seed,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+            CompUnit b=code._compunits.get("B");
+            int flag=b._clz.field("$init")._alias;
+            FunNode helper=code._start.walk(n -> n instanceof FunNode f && f._compunit==code._compunits.get("Library") && f._name.endsWith("touch_noInline") ? f : null);
+            assertNotNull(helper);
+            assertNotNull("Exercise an unloaded summary",helper.summary());
+            assertTrue(helper.returnState().mem()._inits.contains(flag));
+            assertNull("The call result already proves B initialized",code._start.walk(n ->
+                n instanceof CLInitNode init && init.fun()._name=="class:Main.<clinit>" && init.cu()==b ? init : null));
+            assertFalse("Unknown entry must not inherit exit initialization",((TypeTuple)code._start._type).mem()._inits.contains(flag));
+        }
+    }
+    @Test public void testInitializedFlagSurvivesInterveningEffects() throws Exception {
+        for( String middle : new String[]{
+            "C.value;",
+            "{ int } barrier=\"C\"; barrier();",
+            "while(n) { C.value; n--; }"
+        } ) {
+            CodeGen code=compile("A",Map.of("A",
+                "val main={ i64 n -> B.value; "+middle+" return B.value; };",
+                "B","int value=arg;","C","int value=arg;"),123);
+            int[] checks={0};
+            code._start.walk(n -> {
+                if( n instanceof CLInitNode init && init.fun()._name=="Root.A.main" &&
+                    init.cu()!=null && init.cu()._cname=="Root.B" ) checks[0]++;
+                return null;
+            });
+            assertEquals(middle,1,checks[0]);
+        }
+    }
+
+    @Test public void testConditionalInitializationStillNeedsItsCheck() throws Exception {
+        for( String before : new String[]{
+            "if(n) B.value;",
+            "while(n) { B.value; n--; }",
+            "if(n) B.value; else B.value;"
+        } ) {
+            CodeGen code=compile("A",Map.of("A",
+                "val main={ i64 n -> "+before+" C.value; return B.value; };",
+                "B","int value=arg;","C","int value=arg;"),123);
+            int[] checks={0};
+            code._start.walk(n -> {
+                if( n instanceof CLInitNode init && init.fun()._name=="Root.A.main" &&
+                    init.cu()!=null && init.cu()._cname=="Root.B" ) checks[0]++;
+                return null;
+            });
+            // One conditional touch still needs the final check. If both arms
+            // touch B, keep those two touches and remove only the final check.
+            assertEquals(before,2,checks[0]);
+        }
+    }
+
     @Test public void testInitializedFlagAcrossCallers() throws Exception {
         for( String name : new String[]{"_read_noInline","read_noInline"} )
           for( boolean both : new boolean[]{true,false} ) {

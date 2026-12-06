@@ -27,12 +27,20 @@ public class TypeMem extends Type {
     public TypeSet _escFs;
     public TypeSet _escAs;
 
+    // Class $init aliases; true means definitely set, false means unknown.
+    // This is the opposite polarity from escapes: meet intersects these.
+    // Use existing alias identities, including their object-file renaming.
+    // TOP has FULL (vacuous guarantees), BOT has EMPTY; dual complements.
+    // Bulk memory carries all covered flags; a precise slice carries only
+    // its own flag.
+    public TypeSet _inits;
+
     static public int CNT;
 
     private static final Ary<TypeMem> FREE = new Ary<>(TypeMem.class);
 
     private TypeMem() { super(TMEM); CNT++; }
-    private TypeMem init(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases) {
+    private TypeMem init(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases, TypeSet inits) {
         _alias = alias;
         _t = t;
         _one = one;
@@ -45,6 +53,7 @@ public class TypeMem extends Type {
         assert _escFs == null && _escAs == null;
         _escFs = fidxs;
         _escAs = aliases;
+        _inits = inits;
         return this;
     }
     @Override TypeMem free(Type t) {
@@ -58,18 +67,25 @@ public class TypeMem extends Type {
         mem._final = false;
         mem._escFs = null;
         mem._escAs = null;
+        mem._inits = null;
         FREE.push(mem);
         return this;
     }
     @Override boolean isFree() { return _alias == -99; }
 
     public static TypeMem malloc(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases) {
-        return (FREE.isEmpty() ? new TypeMem() : FREE.pop()).init(alias,t,one,clz,xfinal,fidxs,aliases);
+        return malloc(alias,t,one,clz,xfinal,fidxs,aliases,t.isHigh() ? TypeSet.FULL : TypeSet.EMPTY);
+    }
+    private static TypeMem malloc(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases, TypeSet inits) {
+        return (FREE.isEmpty() ? new TypeMem() : FREE.pop()).init(alias,t,one,clz,xfinal,fidxs,aliases,inits);
     }
     public static TypeMem make(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases) {
+        return make(alias,t,one,clz,xfinal,fidxs,aliases,t.isHigh() ? TypeSet.FULL : TypeSet.EMPTY);
+    }
+    public static TypeMem make(int alias, Type t, boolean one, boolean clz, boolean xfinal, TypeSet fidxs, TypeSet aliases, TypeSet inits) {
         if( fidxs  ==null ) fidxs  = TypeSet.EMPTY;
         if( aliases==null ) aliases= TypeSet.EMPTY;
-        TypeMem f = malloc(alias,t,one,clz,xfinal, fidxs, aliases);
+        TypeMem f = malloc(alias,t,one,clz,xfinal,fidxs,aliases,inits);
         TypeMem f2 = f.intern();
         if( f2==f ) return f;
         return VISIT.isEmpty() ? f2.free(f) : f2.delayFree(f);
@@ -78,7 +94,14 @@ public class TypeMem extends Type {
     // Make a private memory
     public static TypeMem makePrivate(Type t) { return make(1,t,true,false,false,escapeFIDX(TypeSet.EMPTY,t), escapeAlias(TypeSet.EMPTY,t)); }
 
-    public TypeMem makeFrom(int alias) { return make(alias,_t,_one,_clz,_final,_escFs,_escAs); }
+    public TypeMem makeFrom(int alias) { return make(alias,_t,_one,_clz,_final,_escFs,_escAs,_inits); }
+    public TypeMem withInits(TypeSet inits) {
+        return inits==_inits ? this : make(_alias,_t,_one,_clz,_final,_escFs,_escAs,inits);
+    }
+    public TypeMem initialized(int alias) { return withInits(_inits.with(alias)); }
+    // Sequential composition: calls cannot clear an established $init flag.
+    // This only combines initialization guarantees, not memory contents.
+    public TypeMem after(TypeMem before) { return withInits(_inits.meet(before._inits)); }
     // Widen numeric fields at cyclic memory merges just as scalar Phis do.
     public TypeMem widen() {
         if( !_one || !(_t instanceof TypeStruct ts) ) return this;
@@ -86,18 +109,18 @@ public class TypeMem extends Type {
         for( Field fld : ts._fields )
             if( fld._t instanceof TypeInteger ti && !ti.isHigh() && !ti.isConstant() )
                 wide = wide.replace(fld.makeFrom(ti.same_but_slightly_wider_than()));
-        return wide==ts ? this : make(_alias,wide,_one,_clz,_final,_escFs,_escAs);
+        return wide==ts ? this : make(_alias,wide,_one,_clz,_final,_escFs,_escAs,_inits);
     }
     public TypeMem makeFrom(TypeSet fidxes, TypeSet aliases) {
-        return make(_alias,_t,_one,_clz,_final,fidxes,aliases);
+        return make(_alias,_t,_one,_clz,_final,fidxes,aliases,_inits);
     }
     // Existing escapes plus `t` escapes
     public TypeMem escapes(Type t) {
-        return make(_alias,_t,_one,_clz,_final, escapeFIDX(_escFs,t), escapeAlias(_escAs,t));
+        return make(_alias,_t,_one,_clz,_final, escapeFIDX(_escFs,t), escapeAlias(_escAs,t),_inits);
     }
     // Existing escapes plus `t` escapes
     public TypeMem escapesFrom(Type t) {
-        return make(_alias,_t,_one,_clz,_final, escapeFIDX(_escFs,t), escapeAlias(_escAs,t));
+        return make(_alias,_t,_one,_clz,_final, escapeFIDX(_escFs,t), escapeAlias(_escAs,t),_inits);
     }
     // An opaque external object can expose the public interface and whatever
     // private values have already escaped. It cannot invent access to other
@@ -113,7 +136,7 @@ public class TypeMem extends Type {
         return ts!=null && ts._open && ts._fref && !ts.isAry();
     }
     public TypeMem escapesAliases(Type t) {
-        return make(_alias,_t,_one,_clz,_final, _escFs, escapeAlias(_escAs,t));
+        return make(_alias,_t,_one,_clz,_final, _escFs, escapeAlias(_escAs,t),_inits);
     }
 
     // A value supplied by the outside world, bounded by its declared family.
@@ -135,6 +158,9 @@ public class TypeMem extends Type {
         ts.add(START);
         ts.add(make(2,TypeInteger.ZERO,true,false,true,TypeSet.EMPTY,TypeSet.of(2)));
         ts.add(make(2,TypeInteger.BOT,false,false,false,TypeSet.EMPTY,TypeSet.FULL));
+        ts.add(START.initialized(2));
+        ts.add(START.initialized(3));
+        ts.add(START.initialized(2).initialized(3));
     }
 
     @Override
@@ -157,16 +183,16 @@ public class TypeMem extends Type {
         // a precise alias, retain that slice's finality without mixing in the
         // aggregate's canonical placeholder bit.
         boolean xfinal = _alias==1 ? that._final : that._alias==1 ? _final : (_final | that._final);
-        return make(alias, mt, _one & that._one, _clz & that._clz, xfinal, fidxs, aliases);
+        return make(alias, mt, _one & that._one, _clz & that._clz, xfinal, fidxs, aliases,_inits.join(that._inits));
     }
 
     @Override
-    Type xdual() { return malloc(_alias,_t.dual(),!_one,!_clz,!_final, _escFs.dual(), _escAs.dual()); }
+    Type xdual() { return malloc(_alias,_t.dual(),!_one,!_clz,!_final, _escFs.dual(), _escAs.dual(),_inits.dual()); }
 
     @Override TypeMem rdual() {
         if( _dual!=null ) return dual();
         assert !_terned;
-        TypeMem d = malloc(_alias,null,!_one,!_clz,!_final, _escFs.dual(), _escAs.dual());
+        TypeMem d = malloc(_alias,null,!_one,!_clz,!_final, _escFs.dual(), _escAs.dual(),_inits.dual());
         (_dual = d)._dual = this; // Cross link duals
         d._t = _t._terned ? _t.dual() : _t.rdual();
         return d;
@@ -174,15 +200,16 @@ public class TypeMem extends Type {
 
     @Override public TypeMem makeZero() { return TOP; }
     @Override public boolean isHigh() { return _t.isHigh(); }
-    @Override boolean _isConstant() { return _one && _clz && _alias!= 1 && _t._isConstant(); }
+    // A fixed field value alone does not make its temporal guarantees static.
+    @Override boolean _isConstant() { return _inits==TypeSet.EMPTY && _one && _clz && _alias!= 1 && _t._isConstant(); }
     @Override public int log_size() { throw Utils.TODO("Should not reach here: memory has no scalar storage size"); }
     @Override boolean _isFinal() { throw Utils.TODO("Should not reach here"); }
-    @Override TypeMem _makeStorage() { throw Utils.TODO("Should not reach here"); /*return make(_alias,_t._makeStorage(),_one,_clz,_final,_escFs,_escAs);*/ }
+    @Override TypeMem _makeStorage() { throw Utils.TODO("Should not reach here"); /*return make(_alias,_t._makeStorage(),_one,_clz,_final,_escFs,_escAs,_inits);*/ }
 
-    @Override TypeMem _close( String name, HashMap<String, Type> TYPES ) { return malloc(_alias,_t._close(name, TYPES ),_one,_clz,_final,_escFs,_escAs); }
+    @Override TypeMem _close( String name, HashMap<String, Type> TYPES ) { return malloc(_alias,_t._close(name, TYPES ),_one,_clz,_final,_escFs,_escAs,_inits); }
 
     @Override Type _upgradeType(HashMap<String,Type> TYPES) {
-        return make(_alias,_t._upgradeType(TYPES),_one,_clz,_final,_escFs,_escAs);
+        return make(_alias,_t._upgradeType(TYPES),_one,_clz,_final,_escFs,_escAs,_inits);
     }
 
     @Override public TypeMem upgradeType(HashMap<String,Type> TYPES) {
@@ -194,21 +221,21 @@ public class TypeMem extends Type {
         // Aggregate memory and mutable slots can also hold earlier escapes.
         if( mem._one && mem._clz && mem._final && mem._alias!=1 && t.isConstant() && !opaque(t) )
             return make(mem._alias,t,mem._one,mem._clz,mem._final,
-                        escapeFIDX(TypeSet.EMPTY,t),escapeAlias(TypeSet.EMPTY,t));
+                        escapeFIDX(TypeSet.EMPTY,t),escapeAlias(TypeSet.EMPTY,t),mem._inits);
         return mem;
     }
 
-    @Override int hash() { return 9876543 + _alias + _t.hashCode() + (_one ? 8196 : 0) + (_clz ? 4098 : 0) + (_final ? 16392 : 0) + _escFs.hashCode() + _escAs.hashCode(); }
+    @Override int hash() { return 9876543 + _alias + _t.hashCode() + (_one ? 8196 : 0) + (_clz ? 4098 : 0) + (_final ? 16392 : 0) + _escFs.hashCode() + _escAs.hashCode() + _inits.hashCode(); }
 
     @Override boolean eq(Type t) {
         TypeMem that = (TypeMem) t; // Invariant
-        return _alias == that._alias && _t == that._t && _one == that._one && _clz == that._clz && _final == that._final && _escFs == that._escFs && _escAs == that._escAs;
+        return _alias == that._alias && _t == that._t && _one == that._one && _clz == that._clz && _final == that._final && _escFs == that._escFs && _escAs == that._escAs && _inits==that._inits;
     }
 
     @Override boolean cycle_eq(Type t) {
         if( t._type!=TMEM ) return false;
         TypeMem that = (TypeMem) t; // Invariant
-        return _alias == that._alias && _one == that._one && _clz == that._clz && _final == that._final && _escFs == that._escFs && _escAs == that._escAs && _t.cycle_eq(that._t);
+        return _alias == that._alias && _one == that._one && _clz == that._clz && _final == that._final && _escFs == that._escFs && _escAs == that._escAs && _inits==that._inits && _t.cycle_eq(that._t);
     }
 
     @Override public int nkids() { return 1; }
@@ -233,6 +260,7 @@ public class TypeMem extends Type {
         }
         _escFs.packed(baos);
         _escAs.packed(baos);
+        _inits.packed(baos);
     }
     static TypeMem packed( int tag, BAOS bais ) {
         int alias = (tag&1)==0 ? 1 : bais.packed1();
@@ -242,7 +270,7 @@ public class TypeMem extends Type {
         boolean clz   = (tag&4)==4;
         TypeSet escFs = TypeSet.unpack(bais);
         TypeSet escAs = TypeSet.unpack(bais);
-        return malloc(alias,null,one,clz,xfinal,escFs,escAs);
+        return malloc(alias,null,one,clz,xfinal,escFs,escAs,TypeSet.unpack(bais));
     }
 
     @Override public SB _print(SB sb, BitSet visit, boolean html) {
@@ -255,7 +283,9 @@ public class TypeMem extends Type {
         sb.p(_alias).p(":[");
         _t.print(sb,visit,html).p(",");
         _escFs.str(sb).p(",");
-        return _escAs.str(sb).p("]");
+        _escAs.str(sb);
+        if( _inits!=TypeSet.EMPTY ) _inits.str(sb.p(",init="));
+        return sb.p("]");
     }
 
     @Override public String str() {
@@ -267,7 +297,9 @@ public class TypeMem extends Type {
         if( _alias==0 ) return sb.p(_t._type==TTOP ? "TOP" : "BOT").toString();
         sb.p(_alias).p(":[").p(_t.str()).p(",");
         _escFs.str(sb).p(",");
-        return _escAs.str(sb).p("]").toString();
+        _escAs.str(sb);
+        if( _inits!=TypeSet.EMPTY ) _inits.str(sb.p(",init="));
+        return sb.p("]").toString();
     }
 
 

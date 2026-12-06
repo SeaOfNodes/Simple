@@ -282,8 +282,8 @@ return _s.peek('q');
         // Public method fields can retain other Returns in the whole-unit graph.
         assertEquals("return Phi(Region,0,1);", code.link(code.compunit()).ret().toString());
         assertEquals("1", Eval2.eval(code, 0));
-        // Entry scores 22; retained public skip and peek bodies each add 16.
-        testCPU(src,"x86_64_v2", "win64",54,null);
+        // Includes the entry and retained public skip/peek bodies.
+        testCPU(src,"x86_64_v2", "win64",63,null);
         TestC.runSF(src.replace("return _s.peek('q');","return _s.peek('q') != 1;"),"frefFields","",-1);
     };
 
@@ -338,8 +338,8 @@ return _s.require('[');
         CodeGen code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
         assertEquals("return (.[]==91);", code.link(code.compunit()).ret().toString());
         assertEquals("1", Eval2.eval(code, 0));
-        // Entry scores 20; retained public skip and require bodies each add 16.
-        testCPU(src,"x86_64_v2", "win64",52,null);
+        // Includes the entry and retained public skip/require bodies.
+        testCPU(src,"x86_64_v2", "win64",36,null);
         TestC.runSF(src.replace("return _s.require('[');","return _s.require('[') != 1;"),"method","",-1);
     };
 

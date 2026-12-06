@@ -2,6 +2,7 @@ package com.seaofnodes.simple.node;
 
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeMem;
+import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.codegen.GlobalBits;
 import com.seaofnodes.simple.util.BAOS;
 
@@ -49,7 +50,7 @@ public class MemPhiNode extends PhiNode {
         assert tmem._alias==1 || tmem._alias==_alias;
         // This Phi structurally knows its alias, but not whether the field is
         // final.  Do not infer slice finality from evolving input types.
-        return TypeMem.make(_alias,tmem._t,tmem._one,tmem._clz,false,tmem._escFs,tmem._escAs);
+        return TypeMem.make(_alias,tmem._t,tmem._one,tmem._clz,false,tmem._escFs,tmem._escAs,tmem._inits.join(TypeSet.of(_alias)));
     }
 
     @Override

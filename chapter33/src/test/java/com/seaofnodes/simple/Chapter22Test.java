@@ -204,9 +204,9 @@ return 0;
         int trap_arm = A5.step(100);
         assertEquals(0,trap_arm);
 
-        assertEquals(66, testCPUSize(src, "x86_64_v2","win64",3 ));
-        assertEquals(84, testCPUSize(src, "riscv",  "SystemV",5 ));
-        assertEquals(84, testCPUSize(src, "arm",    "SystemV",5));
+        assertEquals(55, testCPUSize(src, "x86_64_v2","win64",3 ));
+        assertEquals(72, testCPUSize(src, "riscv",  "SystemV",5 ));
+        assertEquals(72, testCPUSize(src, "arm",    "SystemV",5));
         // do assertEquals here
     }
 

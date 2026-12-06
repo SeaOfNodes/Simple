@@ -31,6 +31,22 @@ Integer values therefore need no narrowing in the IR. Floats convert to integers
 pointers become 0 for null and 1 otherwise, without publishing the pointer.
 Ordinary functions retain their inferred return types.
 
+`TypeMem._inits` records the class `$init` flags definitely true at a memory
+point. It is an interned `TypeSet` using existing field aliases, so imported
+summaries use the ordinary alias renaming. Absence means unknown, not false.
+Control-flow merges intersect guarantees; call returns preserve the caller's
+guarantees and add those established by the callee. Unknown entry memory starts
+with none. The flag retains its existing meaning and first-touch behavior;
+this analysis neither pre-initializes classes nor hoists their initializers.
+
+Precise memory slices carry only their own flag; bulk memory carries the
+remaining flags. Splitting, joining, lowering, and inlining preserve this
+division. A `$init` load consults its memory type rather than walking backward
+through callers. Summary serialization includes the set (IR format 14), so
+older object files must be rebuilt. This tracks one boolean fact per class,
+without introducing a general type-per-alias memory map or a second identity
+mapping just for class flags.
+
 Unloaded function summaries retain their possible callees through function-pointer
 edges. These references keep a single default caller on each target without
 publishing its function pointer. Loading a body connects its concrete calls before

@@ -98,6 +98,11 @@ public class StoreNode extends MemOpNode {
         // that field again; retain the declared signature instead of unfolding
         // successively sharper copies of its private-memory return type.
         if( mem._one && decl instanceof TypeFunPtr && val instanceof TypeFunPtr ) val = decl;
+        // A precise Store supplies only this alias. Other initialization facts
+        // stay on the bulk memory, even when this Store narrows its input.
+        TypeSet inits=TypeSet.EMPTY;
+        if( _name=="$init" && _alias>1 )
+            inits=val.isHigh() ? TypeSet.FULL : val==TypeInteger.TRUE ? TypeSet.of(_alias) : TypeSet.EMPTY;
         TypeMem outside = TypeMem.opaque(val) ? CodeGen.CODE._start.outside(this) : TypeMem.BOT;
         // A singleton class's final constant field lives in the static image.
         // Its precise memory slice is a constant too; ordinary peepholes can
@@ -118,7 +123,7 @@ public class StoreNode extends MemOpNode {
         // which is never does in a constructor.
         if( _name!="[]" && mem._one )
             // Just track the stored value
-            return TypeMem.make(_alias,val,true,false,fld==null ? _init : fld._final,null,null).escapesFrom(val,outside);
+            return TypeMem.make(_alias,val,true,false,fld==null ? _init : fld._final,null,null,inits).escapesFrom(val,outside);
 
         // Normal aliasing Store.
         assert mem._alias==1 || mem._alias==_alias; // Perfect aliasing
@@ -135,7 +140,7 @@ public class StoreNode extends MemOpNode {
         // An open receiver may still carry a provisional forward field.
         // Finality falls in the lattice, so do not promise mutability yet.
         boolean xfinal = ptr._obj._open || (fld != null && fld._final);
-        return TypeMem.make(_alias,t,mem._one,mem._clz,xfinal,mem._escFs,mem._escAs).escapesFrom(val,outside);
+        return TypeMem.make(_alias,t,mem._one,mem._clz,xfinal,mem._escFs,mem._escAs,inits).escapesFrom(val,outside);
     }
 
     @Override

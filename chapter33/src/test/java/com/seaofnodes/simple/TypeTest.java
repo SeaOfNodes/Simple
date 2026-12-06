@@ -8,6 +8,21 @@ import static org.junit.Assert.assertSame;
 
 public class TypeTest {
 
+    @Test public void testInitializedMemory() {
+        TypeMem a=TypeMem.START.initialized(5).initialized(130);
+        TypeMem b=TypeMem.START.initialized(9).initialized(130);
+        assertSame(TypeSet.of(130),((TypeMem)a.meet(b))._inits);
+        assertSame(TypeSet.of(5,9,130),a.after(b)._inits);
+        assertSame(a,a.after(TypeMem.START));
+        assertSame(a,a.dual().dual());
+        assertSame(a,a.meet(TypeMem.TOP));
+        assertSame(TypeMem.BOT,a.meet(TypeMem.BOT));
+        assertSame(a._inits,a.escapes(TypeScalar.BOT)._inits);
+        assertSame(TypeSet.FULL,a.escapes(TypeScalar.BOT)._escFs);
+        assertSame(a._inits,a.makeFrom(TypeSet.of(7),TypeSet.of(8))._inits);
+        assertSame(TypeSet.EMPTY,a.withInits(TypeSet.EMPTY)._inits);
+    }
+
     @Test public void testSingletonMemoryUpgradeEscapes() {
         TypeStruct open = TypeStruct.open("class:UpgradeChild");
         TypeMemPtr ptr = TypeMemPtr.make((byte)2,open,true);
@@ -145,7 +160,7 @@ public class TypeTest {
                 TypeMem mem = TypeMem.make(1,t,one,false,false,TypeSet.EMPTY,TypeSet.EMPTY);
                 assertSame(mem,TypeMem.make(1,t,one,false,true,TypeSet.EMPTY,TypeSet.EMPTY));
                 assertSame(mem,mem.dual().dual());
-                assertSame(mem.dual(),TypeMem.make(1,t.dual(),!one,true,true,TypeSet.FULL,TypeSet.FULL));
+                assertSame(mem.dual(),TypeMem.make(1,t.dual(),!one,true,true,TypeSet.FULL,TypeSet.FULL,mem._inits.dual()));
             }
         // Precise field slices still distinguish final and mutable storage.
         Assert.assertNotEquals(TypeMem.make(2,TypeInteger.BOT,false,false,false,TypeSet.EMPTY,TypeSet.EMPTY),

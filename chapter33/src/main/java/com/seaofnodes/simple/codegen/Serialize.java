@@ -110,9 +110,9 @@ public class Serialize {
 
         BAOS baos = new BAOS();
         // A - Print the C0DE header; last byte is the version number.
-        // Format 13: MemJoin triples replace MemMerge and Escape nodes.
+        // Format 14: TypeMem includes definitely-initialized class aliases.
         // Earlier object formats must be rebuilt.
-        baos.write('C').write('0').write('D').write('D');
+        baos.write('C').write('0').write('D').write('E');
 
         // Count unique Types
         var types = new HashMap<Type,Integer>();
@@ -342,7 +342,7 @@ public class Serialize {
         Type.TAGOFFS();
 
         // A - Read a header
-        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='D' )
+        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='E' )
             throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file "+elf._file);
 
         // B - Packed read of #strings, then strings
@@ -375,7 +375,7 @@ public class Serialize {
         String[] strs = elf._strs;
         if( strs == null ) {
             // A - Read a header
-            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'D' )
+            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'E' )
                 throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file "+elf._file );
 
             // B - Packed read of #strings, then strings

@@ -107,6 +107,7 @@ public class MemJoinNode extends Node {
 
     // The precise alias slice
     public Node alias(int alias) {
+        if( pub()._type.isHigh() ) return pub();
         Node precise = explicitAlias(alias);
         assert !(pub() instanceof BulkMemPhiNode bulk && bulk.isSplit(alias) && precise==null);
         return precise==null ? pub() : precise;
@@ -177,6 +178,17 @@ public class MemJoinNode extends Node {
         if( _slice!=0 ) return joined(0,this);
         Type tmem=pub()._type;
         if( !(tmem instanceof TypeMem defmem) ) return tmem.isHigh() ? TypeMem.TOP : TypeMem.BOT;
+        if( defmem.isHigh() ) return TypeMem.TOP;
+        TypeSet inits=defmem._inits;
+        // Overrides supply only their named alias. Counting other flags from
+        // an old slice would lose guarantees when this join is flattened.
+        for( int i=0; i<size(); i++ ) {
+            int alias=_aliases.at(i);
+            inits=inits.without(alias);
+            Type part=fld(i)==null ? pub(i)._type : joined(i,this);
+            if( part.isHigh() || (part instanceof TypeMem mem && mem._inits.contains(alias)) )
+                inits=inits.with(alias);
+        }
         if( defmem._one ) {
             if( !(defmem._t instanceof TypeStruct ts) ) return defmem.escapes(defmem._t);
             for( int i=0; i<size(); i++ ) {
@@ -193,7 +205,7 @@ public class MemJoinNode extends Node {
                     ts=ts.replace(old.makeFrom(val));
                 }
             }
-            return TypeMem.makePrivate(ts);
+            return TypeMem.makePrivate(ts).withInits(inits);
         }
         TypeMem mem=defmem;
         for( int i=0; i<size(); i++ ) {
@@ -203,7 +215,7 @@ public class MemJoinNode extends Node {
                 if( !part.isHigh() ) mem=(TypeMem)mem.meet(part);
             }
         }
-        return mem;
+        return mem.withInits(inits);
     }
 
     public TypeMem sliceType(int alias, Node dep) {

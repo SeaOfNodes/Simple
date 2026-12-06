@@ -75,6 +75,16 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
     @Override
     public Type compute() {
+        Type result=computeState();
+        if( result instanceof TypeTuple state && in(0) instanceof CallNode call &&
+            addDep(call.mem())._type instanceof TypeMem before ) {
+            TypeMem mem=state.mem();
+            return state.makeFrom(1,mem.isHigh() || before.isHigh() ? TypeMem.TOP : mem.after(before));
+        }
+        return result;
+    }
+
+    private Type computeState() {
         // Something is dead or busted, early exit with high/dead result
         if( !(in(0) instanceof CallNode call) || call._type != Type.CONTROL )
             return TypeTuple.STATE.dual();
@@ -328,7 +338,21 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
 
     @Override public Node pcopy(int idx, Node dep) {
-        return _folding ? in(1).in(idx) : null;
+        if( !_folding ) return null;
+        Node result=in(1).in(idx);
+        // A shared callee may have forgotten flags known only by this caller.
+        // Preserve those alias slices when removing the call boundary too.
+        if( idx==1 && result._type instanceof TypeMem mem &&
+            !((TypeTuple)_type).mem()._inits.isa(mem._inits) ) {
+            TypeSet inits=((TypeTuple)_type).mem()._inits;
+            if( !inits.isFinite() ) { dep.addDepForwards(result); return null; }
+            MemJoinNode join=new MemJoinNode(null,result);
+            for( int alias=inits.next(0); alias>=0; alias=inits.next(alias) )
+                if( !mem._inits.contains(alias) )
+                    join.alias(alias,CodeGen.CODE.con(TypeMem.make(alias,TypeInteger.TRUE).initialized(alias)));
+            return join.peephole();
+        }
+        return result;
     }
 
     @Override public Node copy() {

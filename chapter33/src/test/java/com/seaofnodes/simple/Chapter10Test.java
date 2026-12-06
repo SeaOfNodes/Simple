@@ -199,7 +199,7 @@ while (arg) {
 return bar.a;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return Phi(Loop,0,(((Phi_a+2)<<32)>>32)); return Test.Bar; ]", code.print());
+        assertEquals("Stop[ return ((Phi(Loop,0,(Sar+2))<<32)>>32); return Test.Bar; ]", code.print());
         assertEquals("0",Eval2.eval(code,0));
         assertEquals("6",Eval2.eval(code,-3));
     }

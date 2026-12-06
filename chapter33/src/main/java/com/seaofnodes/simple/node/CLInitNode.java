@@ -83,7 +83,7 @@ public class CLInitNode extends CFGNode implements MultiNode {
         if( instance() )
             return TypeTuple.make(in(0)._type,mem()._type,mem()._type,Type.XCONTROL);
         Field flag = flag();
-        Type slice = flag==null ? TypeMem.BOT : TypeMem.make(flag._alias,TypeInteger.TRUE);
+        Type slice = flag==null ? TypeMem.BOT : TypeMem.make(flag._alias,TypeInteger.TRUE).initialized(flag._alias);
         // Before Opto, the initializer has conservative effects. Once linked,
         // its Return supplies them through the ordinary dependency worklist.
         // Meet with incoming memory for the path that was already initialized.
@@ -99,6 +99,11 @@ public class CLInitNode extends CFGNode implements MultiNode {
             }
         }
         Type call = ready()._type.isHigh() || ready()._type==TypeInteger.TRUE ? Type.XCONTROL : in(0)._type;
+        if( bulk instanceof TypeMem mem && !mem.isHigh() ) {
+            mem=mem.after((TypeMem)mem()._type);
+            if( flag!=null ) mem=mem.initialized(flag._alias);
+            bulk=mem;
+        }
         return TypeTuple.make(in(0)._type,bulk,slice,call);
     }
 
@@ -109,7 +114,13 @@ public class CLInitNode extends CFGNode implements MultiNode {
         if( instance() ) return idx==0 ? in(0) : mem();
         if( ready()._type!=TypeInteger.TRUE ) return null;
         if( idx==0 ) return in(0);
-        if( idx==1 ) return mem();
+        if( idx==1 ) {
+            Field flag=flag();
+            if( flag==null || ((TypeMem)mem()._type)._inits.contains(flag._alias) ) return mem();
+            MemJoinNode join=new MemJoinNode(null,mem());
+            join.alias(flag._alias,CodeGen.CODE.con(((TypeTuple)_type)._types[2]));
+            return join.peephole();
+        }
         // Already established on the incoming path; this is a memory fact,
         // not a new store to the class object.
         return CodeGen.CODE.con(((TypeTuple)_type)._types[2]);
@@ -204,6 +215,14 @@ public class CLInitNode extends CFGNode implements MultiNode {
         // This diamond stays within the original operation's containing loop.
         iff._ltree = done._ltree = cold._ltree = call._ltree = end._ltree = called._ltree = region._ltree = _ltree;
         Node merged = CodeGen.CODE.add(new BulkMemPhiNode(ScopeNode.MEM0,region,memory,after).init());
+        // Both arms establish this flag: the true arm observes it, the cold
+        // arm runs the initializer. Keep that fact when lowering the diamond.
+        Field flag=flag();
+        if( flag!=null ) {
+            MemJoinNode join=new MemJoinNode(null,merged);
+            join.alias(flag._alias,CodeGen.CODE.con(((TypeTuple)_type)._types[2]));
+            merged=CodeGen.CODE.add(join.init());
+        }
 
         // Replace the individual outputs; no tuple-pack node or second
         // representation of CLInit is needed while the projections collapse.
