@@ -27,12 +27,15 @@ public abstract class Iter {
         // feeds spurious escapes around the Start/Stop cycle, where ordinary
         // lifting cannot recover the exclusions.
         switch( t ) {
-        case TypeMem mem ->
+        case TypeMem mem -> {
             return TypeMem.make( mem._alias, iterImportReset( mem._t ), mem._one, mem._clz, mem._final, mem._escFs, mem._escAs );
-        case TypeMemPtr typeMemPtr ->
+        }
+        case TypeMemPtr typeMemPtr -> {
             return t.makeStorage();
-        case TypeStruct typeStruct ->
+        }
+        case TypeStruct typeStruct -> {
             return t.makeStorage();
+        }
         case TypeTuple tt -> {
             TypeTuple rez = tt;
             for( int i = 0; i < tt._types.length; i++ ) {

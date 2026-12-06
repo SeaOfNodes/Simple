@@ -236,11 +236,6 @@ abstract public class Opto {
             if( n.isDead() ) continue;
             count++;
             Type oval = n._type, nval = n.compute();
-            if( n instanceof CLInitNode init ) init.link();
-            // A non-returning summary can still call other functions. Use entry
-            // reachability, not its returned control, even if nval is unchanged.
-            if( n instanceof SummaryNode summary && !summary.in(0)._type.isHigh() )
-                summary.linkCallees();
             // Remember possible peephole work without walking the graph again.
             // SCCP can still fall back to the old type, so filter at the end.
             if( nval!=oldTypes.atX(n._nid) || n.isUnlocked() ) changes.push(n);
@@ -278,6 +273,12 @@ abstract public class Opto {
             // and called by Start.
             if( n instanceof StartNode )
                 linkStart(code,(TypeTuple)n._type);
+
+            if( n instanceof CLInitNode init ) init.link();
+            // A non-returning summary can still call other functions. Use entry
+            // reachability, not its returned control, even if nval is unchanged.
+            if( n instanceof SummaryNode summary && !summary.in(0)._type.isHigh() )
+                summary.linkCallees();
 
             // Since n._type changed, visit all output neighbors
             code._iter.addAll(n._outputs);
