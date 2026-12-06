@@ -31,8 +31,8 @@ public class IntegerLiteralTest {
         value("0x0f",15);
         value("0123",83);
         value("000000000000000000000000000000000001",1);
-        assertEquals(TypeFloat.constant(12.5),new CodeGen("return 012.5;").parse().expr()._type);
-        assertEquals(TypeFloat.constant(12.0),new CodeGen("return 012f;").parse().expr()._type);
+        assertEquals(TypeFloat.constant(12.5),new TestFunction("return 012.5;").parse().expr()._type);
+        assertEquals(TypeFloat.constant(12.0),new TestFunction("return 012f;").parse().expr()._type);
     }
 
     @Test public void nativeLiterals() throws Exception {

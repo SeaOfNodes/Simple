@@ -380,13 +380,17 @@ final class Functions {
     }
     Node addReturn(Node expr) {
         if( P.construction._frame._owner ) expr = P.construction.selfMem();
+        int lexN = P._scope.enclosingFuncOrDecl();
+        Kind.Func k = (Kind.Func)P._scope._kinds.at(lexN);
+        // Class initialization returns an integer status; the host truncates it.
+        // Convert each path before merging so a last declaration cannot publish
+        // its pointer. Integer expressions need no narrowing in Simple's IR.
+        if( FunNode.isClz(k._name) ) expr = ConvertNode.exitStatus(expr).peephole();
         expr.keep();
         // Force the pending lazy bulk-memory Phi.
         P.mem();                 // Force a pending lazy bulk-memory Phi
         // Both initializers already carry their field Stores in memory.
         // Retain only the declaration layout across early-return scopes.
-        int lexN = P._scope.enclosingFuncOrDecl();
-        Kind.Func k = (Kind.Func)P._scope._kinds.at(lexN);
         if( FunNode.isInit(k._name) ) {
             int nestedLexSize = lexN+1 < P._scope.depth() ? P._scope._kinds.at(lexN+1)._lexSize : P._scope.nIns();
             if( _returnScope != null ) {

@@ -186,7 +186,7 @@ public class EscapeFlowTest {
         assertTrue(!type.fidxs().isFinite());
         assertSame(TypeInteger.I32,apply.ret().expr()._type);
         // Only <clinit> and apply escape; forwarding #self must not expose _hidden.
-        assertEquals("Stop[ return { apply_noInline}; return #2; ]",code.print());
+        assertEquals("Stop[ return 1; return #2; ]",code.print());
     }
 
     @Test public void testNativeCallbackRoundTrip() {

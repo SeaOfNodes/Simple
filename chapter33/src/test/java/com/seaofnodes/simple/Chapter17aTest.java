@@ -35,7 +35,7 @@ return z.x;
 
     @Test
     public void testStructFinal0() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct _Point { int ~x, ~y; new _Point = { int xx, int yy -> x=xx; y=yy; }; };
 _Point p = new _Point(3,4);
 return p;
@@ -95,7 +95,7 @@ return p;
 
     @Test
     public void testStructFinal5() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct _Point { var x=3; var y=4; };
 !_Point !p = new _Point;
 p.x++;

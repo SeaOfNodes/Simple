@@ -46,11 +46,11 @@ public class ArithNodeTest {
     }
 
     @Test public void testFloatPrecision() {
-        CodeGen code = new CodeGen("f32 x = arg; return x+1.0;").driver(CodeGen.Phase.TypeCheck);
+        CodeGen code = new TestFunction("f32 x = arg; return x+1.0;").driver(CodeGen.Phase.TypeCheck);
         assertEquals("1.6777217E7",Eval2.eval(code,16777216));
-        code = new CodeGen("f32 x = arg; f32 y = x+1.0; return y;").driver(CodeGen.Phase.TypeCheck);
+        code = new TestFunction("f32 x = arg; f32 y = x+1.0; return y;").driver(CodeGen.Phase.TypeCheck);
         assertEquals("1.6777216E7",Eval2.eval(code,16777216));
-        code = new CodeGen("flt x = 0.0; flt y = 0.0; if(arg) { x = 1.5; y = 3.5; } else { x = 2.5; y = 4.5; } return x+y;")
+        code = new TestFunction("flt x = 0.0; flt y = 0.0; if(arg) { x = 1.5; y = 3.5; } else { x = 2.5; y = 4.5; } return x+y;")
             .driver(CodeGen.Phase.TypeCheck);
         assertEquals("7.0",Eval2.eval(code,0));
         assertEquals("5.0",Eval2.eval(code,1));

@@ -132,9 +132,9 @@ public abstract class Eval2 {
         // fields, which themselves are just more Objects.
         F = new Frame(null);
 
-        FunNode entry = (FunNode)code._start.uctrl();
+        FunNode entry = code instanceof TestFunction test ? test.function() : (FunNode)code._start.uctrl();
         VALUE_CACHE.setX(0,"$mem");
-        VALUE_CACHE.setX(1,classObject(((TypeMemPtr)entry.sig().arg(0))._obj));
+        VALUE_CACHE.setX(1,classObject(((TypeMemPtr)entry.defaultArg(0))._obj));
         VALUE_CACHE.setX(2,arg);
         CFGNode BB = enter(entry,code._stop);
         CFGNode prior = null;

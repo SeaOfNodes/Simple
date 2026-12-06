@@ -139,7 +139,7 @@ public class Chapter18Test {
              "No common type amongst int and reference"}
         } ) {
             try {
-                new CodeGen(test[0]).driver(CodeGen.Phase.TypeCheck);
+                new TestFunction(test[0]).driver(CodeGen.Phase.TypeCheck);
                 fail("Expected incompatible return types: " + test[0]);
             } catch( Parser.ParseException e ) {
                 assertEquals("Cannot return generic scalar",e.getMessage());
@@ -200,7 +200,7 @@ return a;
     // ---------------------------------------------------------------
     @Test
     public void testType0() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 {int -> int}? x2 = null; // null function ptr
 return x2;
@@ -219,8 +219,8 @@ return x2;
 };
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return { sq}; return (Parm_x(sq,i32)*x); ]", code.print());
-        assertEquals("{ ptr i32 -> i64 #[ 3]}", Eval2.eval(code, 3));
+        assertEquals("Stop[ return 1; return (Parm_x(sq,i32)*x); ]", code.print());
+        assertEquals("1", Eval2.eval(code, 3));
     }
 
     @Test
@@ -243,11 +243,11 @@ int n=arg; return _sq(n)+_sq(3);
         CodeGen code = new CodeGen(
 """
 int cnt=1;                      // Global scope; exactly one of these
-return { -> cnt++; };           // Escape global-scope variable is OK
+val callback = { -> cnt++; };   // Public callback captures the global field
+return callback()+callback();
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return { ptr -> i32 #[ 3]}; return .cnt; ]", code.print());
-        assertEquals("{ ptr -> i32 #[ 3]}", Eval2.eval(code, 0));
+        assertEquals("3", Eval2.eval(code, 0));
     }
 
     // Function scope test
@@ -316,7 +316,7 @@ return fcn(3);
     // recursive result, but the floating base case requires a floating mode.
     @Test
     public void testFcn5Float() {
-        CodeGen code = new CodeGen("val _fact = { int x -> int prev=x-1; x <= 1 ? 1.0 : x*_fact(prev); }; int n=arg; return _fact(n);");
+        CodeGen code = new TestFunction("val _fact = { int x -> int prev=x-1; x <= 1 ? 1.0 : x*_fact(prev); }; int n=arg; return _fact(n);");
         code.driver(CodeGen.Phase.TypeCheck);
         assertEquals("1.0",  Eval2.eval(code, 0));
         assertEquals("1.0",  Eval2.eval(code, 1));

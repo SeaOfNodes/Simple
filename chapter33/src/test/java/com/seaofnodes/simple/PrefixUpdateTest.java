@@ -13,7 +13,7 @@ public class PrefixUpdateTest {
             for(int seed:new int[]{2,13,123}) {
                 String src="struct C { "+fields[i]+"; val change_noInline={ -> "+updates[i]+"; }; }; "
                     +"var c=new C; val a=c.change_noInline(); val b=c.change_noInline(); return a+10*b+100*c.x;";
-                CodeGen code=new CodeGen(src,seed,true).driver(CodeGen.Phase.TypeCheck);
+                CodeGen code=new TestFunction(src,seed,true).driver(CodeGen.Phase.TypeCheck);
                 assertEquals(fields[i],results[i],Eval2.eval(code,0));
             }
     }

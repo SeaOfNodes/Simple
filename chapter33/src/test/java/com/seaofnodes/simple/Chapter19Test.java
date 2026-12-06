@@ -22,7 +22,7 @@ public class Chapter19Test {
                 String src = array
                     ? "var a=new "+type+"[1]; a[0]="+value+"; return a;"
                     : "struct S { "+type+" x; }; var s=new S; s.x="+value+"; return s;";
-                CodeGen code = new CodeGen(init+src).driver(CodeGen.Phase.TypeCheck);
+                CodeGen code = new TestFunction(init+src).driver(CodeGen.Phase.TypeCheck);
                 long[] args = flt ? new long[]{0,1,-1,16777217,-16777217}
                     : new long[]{0,1,-1,0x180,0x18000,0x180000000L,Long.MIN_VALUE,Long.MAX_VALUE};
                 for( long arg : args ) {
@@ -222,26 +222,26 @@ hashCode(new String("Hello"));
 
     @Test
     public void testBasic12() {
-        CodeGen code = new CodeGen("return arg + 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return (addf,(cvtf,arg),2.0f);", code.print());
+        CodeGen code = new TestFunction("return arg + 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
+        assertEquals("return (addf,(cvtf,Parm_arg(test,i64)),2.0f);", code.print());
     }
 
     @Test
     public void testBasic13() {
-        CodeGen code = new CodeGen("return arg - 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return (subf,(cvtf,arg),2.0f);", code.print());
+        CodeGen code = new TestFunction("return arg - 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
+        assertEquals("return (subf,(cvtf,Parm_arg(test,i64)),2.0f);", code.print());
     }
 
     @Test
     public void testBasic14() {
-        CodeGen code = new CodeGen("return arg * 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return (mulf,(cvtf,arg),2.0f);", code.print());
+        CodeGen code = new TestFunction("return arg * 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
+        assertEquals("return (mulf,(cvtf,Parm_arg(test,i64)),2.0f);", code.print());
     }
 
     @Test
     public void testBasic15() {
-        CodeGen code = new CodeGen("return arg / 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return (mulf,(cvtf,arg),0.5f);", code.print());
+        CodeGen code = new TestFunction("return arg / 2.0;").driver(Phase.LocalSched,"x86_64_v2", "SystemV");
+        assertEquals("return (mulf,(cvtf,Parm_arg(test,i64)),0.5f);", code.print());
     }
 
     @Test
@@ -267,12 +267,12 @@ return arg1 * arg;
 
     @Test
     public void testToFloat() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 int a = arg;
 return a + 2.0;
 """
         ).driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return (addf,(cvtf,(sari,(shli,arg))),2.0f);", code.print());
+        assertEquals("return (addf,(cvtf,(sari,(shli,Parm_arg(test,i64)))),2.0f);", code.print());
     }
 
     @Test
@@ -322,7 +322,7 @@ return sum;""");
 
     @Test
     public void testAlloc1() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _S { int a; !_S? !c; };
 return new _S;""");
@@ -428,8 +428,8 @@ val _test_sqrt = { flt x ->
 flt farg = arg;
 return _test_sqrt(farg);
 """;
-        CodeGen code = new CodeGen(src).driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("return Phi(Loop,(cvtf,arg),(mulf,(addf,Phi_guess,(divf,cvtf,Phi_guess)),0.5f));", code.print());
+        CodeGen code = new TestFunction(src).driver(Phase.LocalSched,"x86_64_v2", "SystemV");
+        assertEquals("return Phi(Loop,(cvtf,Parm_arg(test,i64)),(mulf,(addf,Phi_guess,(divf,cvtf,Phi_guess)),0.5f));", code.print());
     };
 
 
@@ -469,7 +469,7 @@ val sieve = { int N ->
 };
 """;
         CodeGen code = new CodeGen(src).driver(Phase.LocalSched,"x86_64_v2", "SystemV");
-        assertEquals("Stop[ return { sieve}; return []u32; ]", code.print());
+        assertEquals("Stop[ return 1; return []u32; ]", code.print());
         //assertEquals("{ ptr i64 -> *[]u32 #[ 3]}",Eval2.eval(code, 20));
     }
 

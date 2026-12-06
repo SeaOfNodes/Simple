@@ -18,7 +18,7 @@ public class Chapter10Test {
             else if (arg == 2) a.x = 9;
             return a;
             """;
-        var code = new CodeGen(src).driver(CodeGen.Phase.LocalSched);
+        var code = new TestFunction(src).driver(CodeGen.Phase.LocalSched);
         for( int arg : new int[]{0,1,2,3} ) {
             long expected = (arg==1 || arg==2) ? 9 : 10;
             assertEquals("Test.S{x="+expected+"}",Eval2.eval(code,arg));
@@ -31,9 +31,9 @@ public class Chapter10Test {
             "if(1) return new S; else return 0;"
         } ) {
             String src = "struct S { int x; }; " + body;
-            var code = new CodeGen(src).driver(CodeGen.Phase.TypeCheck);
+            var code = new TestFunction(src).driver(CodeGen.Phase.TypeCheck);
             // This chapter also has constructor/class-init Returns in the CompUnit.
-            var entry = (com.seaofnodes.simple.node.FunNode)code._start.uctrl();
+            var entry = ((TestFunction)code).function();
             org.junit.Assert.assertTrue(body,
                 entry.ret().expr()._type instanceof com.seaofnodes.simple.type.TypeMemPtr);
         }
@@ -150,7 +150,7 @@ return bar.a;
 
     @Test
     public void testExample() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct Vector2D { int x; int y; };
 !Vector2D !v = new Vector2D;
 v.x = 1;
@@ -161,7 +161,7 @@ else
 return v;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return Test.Vector2D; return Test.Vector2D; ]", code.print());
+        assertEquals("return Test.Vector2D;", code.print());
     }
 
     @Test
@@ -245,7 +245,7 @@ return bar.a;
 
     @Test
     public void testIfOrNull() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct _Bar { int a; };
 !_Bar? !bar = new _Bar;
 if (arg) bar = null;
@@ -331,7 +331,7 @@ return sum;
 
     @Test
     public void test1() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct s0 {int v0;};
 !s0 !ret = new s0;
 while(arg) {
@@ -344,7 +344,7 @@ while(arg) {
 return ret;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return Phi(Loop,Test.s0,Phi(Region,Test.s0,Phi_ret)); return Test.s0; ]", code.print());
+        assertEquals("return Phi(Loop,Test.s0,Phi(Region,Test.s0,Phi_ret));", code.print());
     }
 
     @Test
@@ -431,7 +431,7 @@ return 0;
 
     @Test
     public void testBug5() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct s0 {
     int f0;
 };
@@ -440,7 +440,7 @@ else return new s0;
 if(new s0.f0) return 0;
     """);
         code.driver(CodeGen.Phase.TypeCheck);
-        assertEquals("Stop[ return Test.s0; return Test.s0; ]", code.print());
+        assertEquals("return Test.s0;", code.print());
     }
 
     @Test
@@ -460,7 +460,7 @@ return 0;
 
     @Test
     public void testBug7() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct s0 {  int f0; };
 s0 v0 = new s0;
 while(v0.f0) {}
@@ -468,7 +468,7 @@ s0 v1 = v0;
 return v1;
     """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return (const)Test.s0; return Test.s0; ]", code.print());
+        assertEquals("return (const)Test.s0;", code.print());
     }
 
 

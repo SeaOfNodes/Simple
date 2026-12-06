@@ -168,7 +168,7 @@ public class RegAllocTestSupport {
     public static void commutativeLoop() {
         for( String op : new String[]{"+","*","^","&","|"} )
             for( boolean reversed : new boolean[]{false,true} ) {
-                String src = "return { u8[] data -> int h = 1; for(int i = 0; i < data#; i++) " +
+                String src = "val hash = { u8[] data -> int h = 1; for(int i = 0; i < data#; i++) " +
                     "h = ((h<<5)-h) "+op+" data[i]; return h; };";
                 CodeGen code = new CodeGen(src).driver(CodeGen.Phase.LocalSched,"x86_64_v2","SystemV");
                 // Exercise both destructive operands regardless of ideal-node

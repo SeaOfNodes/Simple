@@ -24,6 +24,13 @@ Use `--dump-after-allocation` to print the facts, or set the JVM property
 `-Dsimple.pointsTo.dump=true` when running tests. `PointsToTest` covers local
 objects, fields, arrays, loops, recursion, escapes, and imported summaries.
 
+Every class initializer (`<clinit>`) returns an `i64` status, including implicit
+returns of its final expression. Simple ignores the result of internal class
+initialization calls; the host exit boundary supplies any required truncation.
+Integer values therefore need no narrowing in the IR. Floats convert to integers;
+pointers become 0 for null and 1 otherwise, without publishing the pointer.
+Ordinary functions retain their inferred return types.
+
 Unloaded function summaries retain their possible callees through function-pointer
 edges. These references keep a single default caller on each target without
 publishing its function pointer. Loading a body connects its concrete calls before

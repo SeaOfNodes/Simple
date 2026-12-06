@@ -16,14 +16,21 @@ import java.util.HashMap;
 // some concrete behavior (or its an error).
 public class ConvertNode extends Node {
     private Type _dst;
+    private final boolean _status; // Exit status permits pointer nullness; ordinary assignments do not.
 
     public ConvertNode(Type dst, Node val) {
+        this(dst,val,false);
+    }
+    private ConvertNode(Type dst, Node val, boolean status) {
         super(null,val);
         // Folding this conversion would replace the Return-linked FunPtrNode
         // with an unhooked ConstantNode.
         assert !(dst instanceof TypeFunPtr && val instanceof FunPtrNode);
         _dst = dst;
+        _status = status;
     }
+
+    public static ConvertNode exitStatus(Node val) { return new ConvertNode(TypeInteger.BOT,val,true); }
 
     public Type dst() { return _dst; }
     public Node val() { return in(1); }
@@ -59,6 +66,12 @@ public class ConvertNode extends Node {
         if( src==Type.BOTTOM || src==Type.TOP ) return null;
         Type dst = _dst instanceof TypeMemPtr ptr ? ptr.withPartial(TypeMemPtr.mayBePartial(src)) : _dst;
         if( (src.isa(dst) && src.accessISA(dst)) ) return val();
+
+        // A pointer converted to an exit status yields nullness, not an address.
+        // In particular, a class initializer's last function declaration must
+        // not escape the function merely by becoming the implicit exit value.
+        if( _status && (src instanceof TypeNil || src==Type.NIL) )
+            return new NotNode(new NotNode(val()).peephole());
 
         // Managed arrays are represented by an object pointer, while C wants
         // the address of the first element.  The representation cast itself is
@@ -111,6 +124,6 @@ public class ConvertNode extends Node {
         return Parser.error("Type "+val()._type.str()+" is not of declared type "+_dst.str(),null);
     }
 
-    @Override public boolean eq(Node n) { return _dst==((ConvertNode)n)._dst; }
-    @Override int hash() { return _dst.hashCode(); }
+    @Override public boolean eq(Node n) { return _dst==((ConvertNode)n)._dst && _status==((ConvertNode)n)._status; }
+    @Override int hash() { return _dst.hashCode() ^ (_status ? 1 : 0); }
 }

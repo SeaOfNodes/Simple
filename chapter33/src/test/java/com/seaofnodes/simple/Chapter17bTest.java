@@ -10,7 +10,7 @@ import static org.junit.Assert.fail;
 public class Chapter17bTest {
 
     @Test public void testSinkLoopStores() {
-        var code = new CodeGen("""
+        var code = new TestFunction("""
             struct S { int x; };
             !S !a = new S;
             a.x = 10;
@@ -145,7 +145,7 @@ return s.x;
 
     @Test
     public void testInc9() {
-        CodeGen code = new CodeGen("flt x = 1.5; x++; return x;");
+        CodeGen code = new TestFunction("flt x = 1.5; x++; return x;");
         code.driver(CodeGen.Phase.FinalizeIR);
         assertEquals("return 2.5f;", code.print());
         assertEquals("2.5", Eval2.eval(code, 0));
@@ -445,7 +445,7 @@ return b ? b.next ? b.next.x : b.x; // parses "b ? (b.next ? b.next.x : b.x) : 0
 
     @Test
     public void testTrinary5() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 flt f=arg?1:1.2;
 return f;   // missing widening
 """);
@@ -547,7 +547,7 @@ for(;;arg++;) {}
     // ---------------------------------------------------------------
     @Test
     public void testForward0() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct _A {
     !B? !f1;
     !B? !f2;
@@ -561,7 +561,7 @@ return new _A;
 
     @Test
     public void testForward1() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
 struct _A {
     !B?[]? !nil_array_of_b;
     !B?[] !array_of_b;
@@ -597,7 +597,7 @@ return sum;
 
     @Test
     public void sieveOfEratosthenes() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 var ary = new bool[arg], primes = new int[arg];
 var nprimes=0, p=0;

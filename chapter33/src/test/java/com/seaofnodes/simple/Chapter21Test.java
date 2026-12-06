@@ -287,7 +287,15 @@ return new _s0.v1;
     }
 
     static void testCPU( String src, String cpu, String os, int spills, String stop ) {
-        CodeGen code = new CheckedCodeGen(src).driver(CodeGen.Phase.Encoding,cpu,os);
+        testCPU(new CheckedCodeGen(src),cpu,os,spills,stop);
+    }
+
+    static void testFunctionCPU( String src, String cpu, String os, int spills, String stop ) {
+        testCPU(new TestFunction(src),cpu,os,spills,stop);
+    }
+
+    static void testCPU( CodeGen code, String cpu, String os, int spills, String stop ) {
+        code.driver(CodeGen.Phase.Encoding,cpu,os);
         int delta = spills>>3;
         if( delta==0 ) delta = 1;
         if( spills != -1 && !CodeGen.iterSeedOverridden() )
@@ -346,9 +354,9 @@ if (v1) {
 }
 return v0;
 """;
-        testCPU(src,"x86_64_v2", "SystemV", 9,"return mov(mov(Test._S));");
-        testCPU(src,"riscv"    , "SystemV",10,"return mov(mov(Test._S));");
-        testCPU(src,"arm"      , "SystemV",11,"return mov(mov(Test._S));");
+        testFunctionCPU(src,"x86_64_v2", "SystemV", 7,"return mov(mov(Test._S));");
+        testFunctionCPU(src,"riscv"    , "SystemV",10,"return mov(mov(Test._S));");
+        testFunctionCPU(src,"arm"      , "SystemV", 9,"return mov(mov(Test._S));");
     }
 
     @Test

@@ -103,8 +103,15 @@ return f(s);
         assertEquals("0", Eval2.eval(code,  2));
     }
 
+    static void testFunctionCPU( String src, String cpu, String os, int spills, String stop ) {
+        testCPU(new TestFunction(src),cpu,os,spills,stop);
+    }
+
     static void testCPU( String src, String cpu, String os, int spills, String stop ) {
-        CodeGen code = new CheckedCodeGen(src);
+        testCPU(new CheckedCodeGen(src),cpu,os,spills,stop);
+    }
+
+    static void testCPU( CodeGen code, String cpu, String os, int spills, String stop ) {
         code.driver(CodeGen.Phase.RegAlloc,cpu,os);
         int delta = spills>>3;
         if( delta==0 ) delta = 1;
@@ -121,9 +128,9 @@ return f(s);
     }
 
     @Test public void testAlloc0() {
-        testCPU("return new u8[arg];","x86_64_v2", "SystemV",3,"return []u8;");
-        testCPU("return new u8[arg];","riscv"    , "SystemV",5,"return []u8;");
-        testCPU("return new u8[arg];","arm"      , "SystemV",5,"return []u8;");
+        testFunctionCPU("return new u8[arg];","x86_64_v2", "SystemV",3,"return []u8;");
+        testFunctionCPU("return new u8[arg];","riscv"    , "SystemV",5,"return []u8;");
+        testFunctionCPU("return new u8[arg];","arm"      , "SystemV",5,"return []u8;");
     }
 
     @Test public void testBasic1() {

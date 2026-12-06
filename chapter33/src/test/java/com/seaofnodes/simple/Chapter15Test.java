@@ -77,7 +77,7 @@ return 3.14;
 
     @Test
     public void testCyclic() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _C { !_C? !l; };
 !_C !c = new _C;
@@ -91,7 +91,7 @@ return c;
 
     @Test
     public void testSafetyCheck() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 u8[] old = new u8[0];
 u8[] !output = new u8[1];
@@ -149,7 +149,7 @@ return a[0];
 
     @Test
     public void testBasic4() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _A { int i; };
 !_A?[] !a = new !_A?[2];
@@ -162,7 +162,7 @@ return a;
 
     @Test
     public void testBasic5() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _S { int x; flt y; };
 // A new _S
@@ -192,7 +192,7 @@ return rez;
 
     @Test
     public void testBasic6() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _S { int x; flt y; };
 // A new _S
@@ -218,7 +218,7 @@ return rez;""");
 
     @Test
     public void testTree() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 // Can we define a forward-reference array?
 struct _Tree { !_Tree?[]? !_kids; };
@@ -278,7 +278,7 @@ return ary[1] * 1000 + ary[3]; // 1 * 1000 + 6
 
     @Test
     public void testNewNodeInit() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _S {int i; flt f;};
 !_S !s1 = new _S;

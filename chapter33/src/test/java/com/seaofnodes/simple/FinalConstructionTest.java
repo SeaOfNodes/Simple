@@ -20,7 +20,7 @@ public class FinalConstructionTest {
         """;
 
     @Test public void testFinalConstructorFields() throws java.io.IOException {
-        var code=new CodeGen(LOOP).driver(CodeGen.Phase.LocalSched);
+        var code=new TestFunction(LOOP).driver(CodeGen.Phase.LocalSched);
         assertEquals("1",Eval2.eval(code,0));
         assertEquals("15",Eval2.eval(code,3));
         assertEquals("63",Eval2.eval(code,5));
@@ -35,7 +35,7 @@ public class FinalConstructionTest {
         };
         String[] results={"2","8","4","2.5","98","3"};
         for( int i=0; i<sources.length; i++ )
-            assertEquals(results[i],Eval2.eval(new CodeGen(sources[i]).driver(CodeGen.Phase.TypeCheck),3));
+            assertEquals(results[i],Eval2.eval(new TestFunction(sources[i]).driver(CodeGen.Phase.TypeCheck),3));
 
         String[] rejected={
             "struct C { val x=1; }; val c=new C(); c.x=2; return c.x;",
@@ -43,7 +43,7 @@ public class FinalConstructionTest {
             "struct C { val f={->1;}; new C={->f={->2;};}; }; return new C().f();"
         };
         for( String src : rejected ) {
-            try { new CodeGen(src).driver(CodeGen.Phase.TypeCheck); fail(src); }
+            try { new TestFunction(src).driver(CodeGen.Phase.TypeCheck); fail(src); }
             catch( Parser.ParseException e ) { assertTrue(e.getMessage(),e.getMessage().startsWith("Cannot")); }
         }
 

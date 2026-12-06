@@ -124,7 +124,7 @@ return next.i;
 
     @Test
     public void testSquare() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _Square {
     flt !side = arg;

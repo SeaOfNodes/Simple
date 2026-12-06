@@ -152,7 +152,7 @@ final class Structs {
         return ret;
     }
 
-    // <cl/init> signature: { self arg/selfMem -> BOT/selfMem }
+    // <cl/init> signature: { self arg/selfMem -> i64/selfMem }
     // Self-memory is the rare *private* (never aliased) memory for the new object.
     private TypeFunPtr structInitSig( boolean isClz, TypeStruct tself ) {
         // One object, unknown contents. The signature must not promise that
@@ -160,7 +160,7 @@ final class Structs {
         Type targ = isClz ? TypeInteger.BOT : TypeMem.makePrivate(Type.BOTTOM);
         // Return for private memory has to name all escaped fields, which are not known yet.
         // Escape ALL fields, and sharpen later.
-        Type tret = isClz ? Type.BOTTOM     : TypeMem.makePrivate(Type.BOTTOM);
+        Type tret = isClz ? TypeInteger.BOT : TypeMem.makePrivate(Type.BOTTOM);
         Type[] targs = new Type[]{ TypeMemPtr.make((byte)2,tself,isClz).withPartial(!isClz), targ };
         // FIDX for FREFs is in the global namespace, needs the correct clz name.
         String clzBare = tself._name;

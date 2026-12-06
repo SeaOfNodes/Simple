@@ -80,7 +80,7 @@ return f0.i.f.i.i;
     }
 
     @Test public void testPrivateRecursiveReturn() {
-        CodeGen code = new CodeGen("""
+        CodeGen code = new TestFunction("""
             struct _A { !Test._B? !b; };
             struct _B { !_A? !a; };
             !_A !_a = new _A;
@@ -94,7 +94,7 @@ return f0.i.f.i.i;
 
     @Test
     public void testNullRef0() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _N { !_N? !next; int i; };
 _N n = new _N;
@@ -106,7 +106,7 @@ return n.next;
 
     @Test
     public void testNullRef1() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct M { int m; };
 struct N { !M !next; int i; new N = { !M m -> next = m; }; };
@@ -114,7 +114,7 @@ N n = new N(new M);
 return n.next;
 """);
         code.driver(CodeGen.Phase.FinalizeIR);
-        assertEquals("Stop[ return (const)Test.M; return Test.M; return Test.N; ]", code.print());
+        assertEquals("return (const)Test.M;", code.print());
     }
 
     @Test
@@ -181,7 +181,7 @@ return new S2;
 
     @Test
     public void testForwardRef1() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _S1 { !_S2? !s; };
 struct _S2 { int x; };
@@ -210,7 +210,7 @@ return p1.pi.i + 1;
 
     @Test
     public void testCoRecur2() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _A { !Test._B? !f0; !Test._C? !f1; };  !_A !a = new _A;
 struct _B { !Test._C? !f0; !Test._A? !f1; };  !_B !b = new _B;
@@ -230,7 +230,7 @@ return a.f0.f1.f0.f1.f0;
 
     @Test
     public void testCoRecur3() {
-        CodeGen code = new CodeGen(
+        CodeGen code = new TestFunction(
 """
 struct _A { !Test._L? !a; !Test._T? !b; !Test._F? !c; };  !_A !a = new _A;
 struct _B { !Test._M? !a; !Test._U? !b; !Test._G? !c; };  !_B !b = new _B;

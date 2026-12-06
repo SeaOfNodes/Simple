@@ -38,8 +38,8 @@ public class ModTest {
     @Test public void compoundAssignment() {
         assertEquals("-2",Eval2.eval(new CodeGen("int x=arg; x %= 5; return x;"),-17));
         assertEquals("0",Eval2.eval(new CodeGen("int x=17; x %= arg; return x;"),0));
-        assertEquals("1.5",Eval2.eval(new CodeGen("f64 x=7.5; x %= 2; return x;"),0));
-        assertEquals("21",Eval2.eval(new CodeGen("""
+        assertEquals("1.5",Eval2.eval(new TestFunction("f64 x=7.5; x %= 2; return x;"),0));
+        assertEquals("21",Eval2.eval(new TestFunction("""
             val a=new int[1]; a[0]=17;
             int i=0; a[i++] %= 5;
             return a[0]*10+i;
@@ -47,12 +47,12 @@ public class ModTest {
     }
     @Test public void floats() {
         for( double y : new double[]{-5.5,-1.0,0.0,1.0,5.5} ) {
-            CodeGen code=new CodeGen("return (arg+0.0)%"+y+";");
+            CodeGen code=new TestFunction("return (arg+0.0)%"+y+";");
             for( long x : new long[]{-17,-1,0,1,17} )
                 assertEquals(Double.isNaN(x%y) ? "Double.NaN" : Double.toString(x%y),Eval2.eval(code,x));
         }
-        assertEquals("-0.0",Eval2.eval(new CodeGen("return -10.0%5.0;"),0));
-        assertEquals("1.5",Eval2.eval(new CodeGen("return 7.5%2;"),0));
+        assertEquals("-0.0",Eval2.eval(new TestFunction("return -10.0%5.0;"),0));
+        assertEquals("1.5",Eval2.eval(new TestFunction("return 7.5%2;"),0));
     }
     @Test public void zeroAndDeadBranches() {
         assertEquals("0",Eval2.eval(new CodeGen("return 1%arg;"),0));
@@ -87,7 +87,7 @@ public class ModTest {
             """;
         assertEquals("40",Eval2.eval(new CodeGen(source),20));
         assertEquals("41",Eval2.eval(new CodeGen(source),21));
-        assertEquals("1.5",Eval2.eval(new CodeGen("""
+        assertEquals("1.5",Eval2.eval(new TestFunction("""
             val f={ i64 n -> n==0 ? 7.5 : f(n-1)%2; };
             return f(arg);
             """),3));

@@ -75,7 +75,8 @@ return b;
 }
 """);
         code.parse();
-        assertEquals("return Phi(Loop,2,Phi(Region,Phi_b,4));", code.print());
+        // Parse has not resolved the loop Phi's type yet.
+        assertEquals("return Convert_i64(Phi(Loop,2,Phi(Region,Phi_b,4)));", code.print());
         assertTrue(code.ctrl() instanceof CProjNode);
     }
 
