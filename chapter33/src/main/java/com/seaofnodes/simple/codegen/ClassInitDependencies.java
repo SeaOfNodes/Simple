@@ -84,9 +84,9 @@ public class ClassInitDependencies {
         assert visit.isEmpty(); // needs a visit set, because loops
         assert work .isEmpty(); // needs a worklist, because DAG, parallel explore paths
 
-        // Children require their parents to init first;
-        // add child->parent edge
-        if( fun.isClz() && fun._compunit._par != null )
+        // Children require their parents to init first, unless the parent
+        // already starts initialized in its static data image.
+        if( fun.isClz() && fun._compunit._par != null && !fun._compunit._par._preinit )
             iset.put(code.link(fun._compunit._par).sig().fidx(),1);
 
         work.push(fun);

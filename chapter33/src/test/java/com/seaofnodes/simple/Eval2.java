@@ -453,7 +453,14 @@ public abstract class Eval2 {
 
     private static Object[] classObject(TypeStruct type) {
         Object[] ptr = CLASSES.get(type._name);
-        if( ptr==null ) CLASSES.put(type._name,ptr=alloc(layout(type)));
+        if( ptr==null ) {
+            TypeStruct shape=layout(type);
+            CLASSES.put(type._name,ptr=alloc(shape));
+            CompUnit cu=CODE._compunits.get(type._name.substring(6).replace('.','/'));
+            if( cu!=null && cu._preinit )
+                for( int i=0; i<shape._fields.length; i++ )
+                    if( !shape._fields[i]._extern ) ptr[i]=con(cu.initialValue(shape._fields[i]));
+        }
         return ptr;
     }
 

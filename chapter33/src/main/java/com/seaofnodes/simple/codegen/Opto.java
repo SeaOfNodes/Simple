@@ -86,6 +86,7 @@ abstract public class Opto {
                 // Construction identities may fold after the optimistic solve.
                 // Adds may need sorting after imported node IDs were assigned.
                 if( x instanceof ConstructNode || x instanceof InitViewNode || x instanceof AddNode ) deps.push(x);
+                if( x instanceof StartCUNode ) deps.push(x); // Pre-init proof starts after SCCP.
                 // SCCP adds call edges and default arguments, not numeric
                 // operations. Gather unresolved modes on this required walk.
                 if( x instanceof ModeNode mode && mode.mode()==0 ) modes.push(x);

@@ -57,9 +57,10 @@ final class Declarations {
             Lexer initializer=P.loc();
             if( isExternDecl() ) {
                 if( !(t instanceof TypeFunPtr) ) {
-                    Node ptr = externData(name,t,loc);
-                    // The lexical binding is a fixed address; its contents are mutable.
-                    if( !P._scope.define(name,t,true,ptr,loc) )
+                    Node ptr = externData(name,t,xfinal,loc);
+                    // The address is fixed; the binding modifier describes
+                    // whether Simple may write the native storage's contents.
+                    if( !P._scope.define(name,t,xfinal,ptr,loc) )
                         throw Parser.error("Redefining name '"+name+"'",loc);
                     P._scope.lookup(name)._extern = P._code.externAlias(name);
                     return P._code.ZERO;
@@ -160,11 +161,11 @@ final class Declarations {
 
     // A lexical C binding has a singleton namespace with one external field.
     // The namespace occupies no storage; its field offset supplies the address.
-    private Node externData(String name, Type t, Lexer site) {
+    private Node externData(String name, Type t, boolean xfinal, Lexer site) {
         if( !(t instanceof TypeInteger) && !(t instanceof TypeFloat) )
             throw Parser.error("C data binding requires an integer or float type",site);
         String cname = ("C:"+name).intern();
-        TypeStruct ts = TypeStruct.make(cname,false,Field.make(name,t,P._code.externAlias(name),false,true));
+        TypeStruct ts = TypeStruct.make(cname,false,Field.make(name,t,P._code.externAlias(name),xfinal,true));
         Type old = Parser.TYPES.putIfAbsent(cname,ts);
         if( old!=null && old!=ts )
             throw Parser.error("Conflicting types for C data '"+name+"'",site);

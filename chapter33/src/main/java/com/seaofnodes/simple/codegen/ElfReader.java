@@ -3,6 +3,7 @@ package com.seaofnodes.simple.codegen;
 import com.seaofnodes.simple.node.Node;
 import com.seaofnodes.simple.type.TypeMemPtr;
 import com.seaofnodes.simple.type.TypeStruct;
+import com.seaofnodes.simple.type.TypeTuple;
 import com.seaofnodes.simple.util.Ary;
 import com.seaofnodes.simple.util.BAOS;
 import com.seaofnodes.simple.util.Utils;
@@ -32,6 +33,8 @@ public class ElfReader {
     public String[] _deps;
     // Compilation units defined by this object, independent of init analysis.
     public String[] _units;
+    public boolean _preinit; // The published class image needs no runtime initialization.
+    public TypeTuple _initial; // Values in declaration order, independent of storage widths.
     // Only published symbol this file
     public TypeStruct _clz;
     // Canonical named types, distinct from optimized same-named graph states.

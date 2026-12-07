@@ -3,6 +3,8 @@ package com.seaofnodes.simple.codegen;
 import com.seaofnodes.simple.node.*;
 import com.seaofnodes.simple.type.Type;
 import com.seaofnodes.simple.type.TypeStruct;
+import com.seaofnodes.simple.type.TypeTuple;
+import com.seaofnodes.simple.type.Field;
 import com.seaofnodes.simple.util.*;
 import java.io.File;
 import java.io.IOException;
@@ -32,6 +34,17 @@ public class CompUnit {
     }
 
     public TypeStruct _clz; // The one TypeStruct being published
+    // All user fields are final constants or immutable native bindings,
+    // with no runtime initialization work.
+    // Established from optimized IR, or read from this unit's object file.
+    public boolean _preinit;
+    // Proven static values, in _clz field order. Keep declaration widths intact.
+    // External fields have no image slot; their entries retain the declared type.
+    public TypeTuple _initial;
+
+    public Type initialValue(Field fld) {
+        return _initial==null ? fld._t : _initial._types[_clz.find(fld._fname)];
+    }
 
     // _deps records units required for types, code, or class references,
     // without requiring their initializers to run.  These discovery/rebuild

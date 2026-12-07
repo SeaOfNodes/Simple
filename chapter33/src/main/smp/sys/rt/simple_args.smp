@@ -1,7 +1,7 @@
 // Native startup support, compiled independently and linked with the CRT.
 // Raw native addresses stay i64; only the arrays allocated here are Simple objects.
 // This startup object is built without sys imports.
-u32 _MAX_U32 = (1<<32)-1;
+u32~ _MAX_U32 = (1<<32)-1;
 { i64 i64 -> i64 } simple_argv = "C";
 { i64 -> i64 } strlen = "C";
 { i64 i64 i64 -> i64 } memcpy = "C";

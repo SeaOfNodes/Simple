@@ -34,10 +34,10 @@ int32_t simple_errno(void) { return errno; }
 int32_t simple_set_errno(int32_t error) { errno = error; return -1; }
 // Export platform errno constants; the buffering and retry loops are Simple.
 // C identifiers avoid the macros; linker names match the Simple bindings.
-int32_t simple_EINTR __asm__("EINTR") = EINTR;
-int32_t simple_EIO __asm__("EIO") = EIO;
-int32_t simple_EINVAL __asm__("EINVAL") = EINVAL;
-int32_t simple_EOVERFLOW __asm__("EOVERFLOW") = EOVERFLOW;
+const int32_t simple_EINTR __asm__("EINTR") = EINTR;
+const int32_t simple_EIO __asm__("EIO") = EIO;
+const int32_t simple_EINVAL __asm__("EINVAL") = EINVAL;
+const int32_t simple_EOVERFLOW __asm__("EOVERFLOW") = EOVERFLOW;
 
 // Read one stdin byte, without terminal line editing or echo. POSIX terminals
 // include Cygwin consoles; redirected files/pipes need no mode change.

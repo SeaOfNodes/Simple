@@ -82,6 +82,9 @@ bindingModifier : '!' | '~' ;
 // A declaration initializer consisting of the string "C" declares an extern
 // symbol: a function, or explicit numeric native storage. Ordinary strings
 // elsewhere are array-valued expressions.
+// `i32 ~EIO = "C"` promises immutable native storage, initialized outside
+// Simple. The value need not be known to the compiler. Without `~`, numeric
+// native storage remains writable. External fields occupy no class-object slot.
 initializer : assignment ;
 
 // The prefix qualifies the named struct reference, not an enclosing array.

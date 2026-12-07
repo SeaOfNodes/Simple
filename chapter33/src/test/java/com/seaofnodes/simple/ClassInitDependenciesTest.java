@@ -27,6 +27,133 @@ import org.junit.runners.model.Statement;
 import static org.junit.Assert.*;
 
 public class ClassInitDependenciesTest {
+    @Test public void testPreinitializedFinalConstants() throws Exception {
+        for( long seed : new long[]{1,123,987654321} ) {
+            CodeGen code = compile("A",Map.of("A","return B.value;","B","val value=42;"),seed);
+            CompUnit b=code._compunits.get("Root/B");
+            assertTrue("Final constant class needs no runtime initialization",b._preinit);
+            assertNull(code._start.walk(n -> n instanceof CLInitNode init && init.cu()==b ? init : null));
+            assertEquals("1",Eval2.eval(code,0)); // Root returns its non-null entry class.
+        }
+    }
+
+    @Test public void testPreinitRejectsRuntimeWork() throws Exception {
+        for( String src : new String[]{
+            "int value=42;",
+            "val value=arg;",
+            "i64 ~value=arg;",
+            "{int} effect=\"C\"; effect(); val value=42;",
+            "C.value=42; val value=42;",
+            "i64 ~value=42; C.value=value;"
+        } ) {
+            CodeGen code=compile("A",Map.of("A","return B.value;","B",src,"C","int value=0;"),123);
+            assertFalse(src,code._compunits.get("Root/B")._preinit);
+        }
+        CodeGen code=compile("A",Map.of("A","return B.Child.value;","B","val Child=Child; int value=arg;","B/Child","val value=42;"),123);
+        assertFalse("A child must not skip its parent's initialization",code._compunits.get("Root/B/Child")._preinit);
+        assertTrue(touches(code,new ClassInitDependencies(code),"Root/B/Child","Root/B"));
+    }
+
+    @Test public void testPreinitObjectImageAndImport() throws Exception {
+        Path dir=tempDir("preinit-");
+        CodeGen library=object(dir,dir,"Library","""
+            i8 ~small=-7;
+            i32 ~value=42;
+            u32 ~unsigned=4294967295;
+            i64 ~large=1000000000000;
+            val read_noInline={ -> value; };
+            """);
+        assertTrue(library.compunit()._preinit);
+        var obj=library._encoding._data.entries().stream().filter(x -> x.symbol.equals("Library.$class")).findFirst().orElseThrow();
+        var clz=library.compunit()._clz;
+        assertEquals(1,library._encoding._sdata.buf()[obj.offset+clz.offset(clz.find("$init"))]);
+        assertSame(TypeInteger.I32,clz.field("value")._t);
+        var image=java.nio.ByteBuffer.wrap(library._encoding._sdata.buf()).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        assertEquals(-7,image.get(obj.offset+clz.offset(clz.find("small"))));
+        assertEquals(42,image.getInt(obj.offset+clz.offset(clz.find("value"))));
+        assertEquals(-1,image.getInt(obj.offset+clz.offset(clz.find("unsigned"))));
+        assertEquals(1000000000000L,image.getLong(obj.offset+clz.offset(clz.find("large"))));
+        Path driver=dir.resolve("driver.c");
+        Files.writeString(driver,"""
+            #include <stdint.h>
+            #include <string.h>
+            extern unsigned char image[] __asm__("Library.$class");
+            int main(void) {
+                int8_t small; int32_t value; uint32_t uns; int64_t large;
+                memcpy(&small,image+%d,1); memcpy(&value,image+%d,4);
+                memcpy(&uns,image+%d,4); memcpy(&large,image+%d,8);
+                return small!=-7 || value!=42 || uns!=4294967295U || large!=1000000000000LL || image[%d]!=1;
+            }
+            """.formatted(clz.offset(clz.find("small")),clz.offset(clz.find("value")),
+                          clz.offset(clz.find("unsigned")),clz.offset(clz.find("large")),clz.offset(clz.find("$init"))));
+        String exe=dir.resolve(TestC.OS.startsWith("Windows") ? "image.exe" : "image").toString();
+        TestC.linkExe(dir.resolve("Library.o").toString(),TestC.CALL_CONVENTION.equals("win64") ? "ms_abi" : "sysv_abi",
+                      driver.toString(),new Ary<>(String.class),exe);
+        assertEquals("",TestC.exec(TestC.TEST_TIMEOUT_SECONDS,exe));
+        CodeGen client=new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+            "Main","return Library.read_noInline();",123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+        CompUnit imported=client._compunits.get("Library");
+        assertTrue(imported._preinit);
+        assertSame(TypeInteger.I32,imported._clz.field("value")._t);
+        assertNull(client._start.walk(n -> n instanceof CLInitNode init && init.cu()==imported ? init : null));
+        assertEquals("42",Eval2.eval(client,0));
+    }
+
+    @Test public void testPreinitSys() throws Exception {
+        Path dir=tempDir("preinit-sys-");
+        CodeGen code=new CodeGen("src/main/smp",dir.toString(),null,"sys",
+            Files.readString(Path.of("src/main/smp/sys.smp")),123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+        CompUnit sys=code._compunits.get("sys");
+        assertTrue(sys._preinit);
+        assertNull(code._start.walk(n -> n instanceof CLInitNode init && init.cu()==sys ? init : null));
+        for( CompUnit cu : code._compunits.values() )
+            if( cu._clz!=null ) assertTrue(cu._cname,cu._preinit);
+    }
+
+    @Test public void testPreinitFinalExternData() throws Exception {
+        Path dir=tempDir("preinit-extern-");
+        CodeGen library=object(dir,dir,"Library","i32 ~native_code=\"C\"; val read_noInline={ -> native_code; };");
+        assertTrue(library.compunit()._preinit);
+        var clz=library.compunit()._clz;
+        assertTrue(clz.field("native_code")._final);
+        assertTrue(clz.field("native_code")._extern);
+        assertEquals(-1,clz.offset(clz.find("native_code")));
+
+        CodeGen client=object(dir,dir,"Main","val run={ -> Library.native_code+Library.read_noInline(); };");
+        CompUnit imported=client._compunits.get("Library");
+        assertTrue(imported._preinit);
+        assertTrue(imported._clz.field("native_code")._final);
+        // The native toolchain supplies the value; neither Simple initializer runs.
+        Path driver=dir.resolve("driver.c");
+        Files.writeString(driver,"""
+            #include <stdint.h>
+            const int32_t native_code=37;
+            __attribute__((CALL_CONV)) extern int64_t run(void);
+            int main(void) { return run()!=74; }
+            """);
+        String exe=dir.resolve(TestC.OS.startsWith("Windows") ? "extern.exe" : "extern").toString();
+        TestC.linkExe(dir.resolve("Main.o").toString(),TestC.CALL_CONVENTION.equals("win64") ? "ms_abi" : "sysv_abi",
+                      driver.toString(),new Ary<>(new String[]{dir.resolve("Library.o").toString()}),exe);
+        assertEquals("",TestC.exec(TestC.TEST_TIMEOUT_SECONDS,exe));
+
+        for( String src : new String[]{
+            "i32 ~native_code=\"C\"; native_code=7;",
+            "i32 ~native_code=\"C\"; ++native_code;",
+            "i32 ~native_code=\"C\"; native_code++;",
+            "i32 ~native_code=\"C\"; native_code+=7;",
+            "i32 ~native_code=\"C\"; self.native_code=7;",
+            "Library.native_code=7;", "Library.native_code++;"
+        } ) {
+            try {
+                new CodeGen(null,dir.toString(),new Ary<>(new String[]{dir.toString()}),
+                    "Bad",src,123,true,TypeInteger.BOT).driver(CodeGen.Phase.TypeCheck);
+                fail("Accepted a write to immutable native storage: "+src);
+            } catch( Parser.ParseException ex ) {
+                assertTrue(ex.getMessage(),ex.getMessage().contains("final"));
+            }
+        }
+    }
+
     @Test public void testInitializationFromImportedReturn() throws Exception {
         Path dir=tempDir("init-return-");
         object(dir,dir,"B","int value=arg;");
@@ -263,8 +390,10 @@ public class ClassInitDependenciesTest {
         deps=new ClassInitDependencies(code);
         assertFalse(touches(code,deps,"Root/A","Root/B"));
         assertFalse(touches(code,deps,"Root/B","Root/A"));
-        assertTrue(touches(code,deps,"Root/A","Root"));
-        assertTrue(touches(code,deps,"Root/B","Root"));
+        // The parent now starts initialized; there is no runtime prerequisite.
+        assertTrue(code._compunits.get("Root")._preinit);
+        assertFalse(touches(code,deps,"Root/A","Root"));
+        assertFalse(touches(code,deps,"Root/B","Root"));
     }
 
     @Test public void testUnknownCallbackCycle() throws Exception {

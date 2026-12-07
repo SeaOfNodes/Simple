@@ -2,11 +2,11 @@
 // API and launch reference: gfx.md beside this file.
 // One resizable window, main thread only. Pixel format is 0x00RRGGBB.
 // open/present/poll return OK, CLOSED (normal user close/Esc), or ERROR.
-int OK = 0;
-int CLOSED = 1;
-int ERROR = -1;
-int LEFT = 1;
-int ESCAPE = 256;
+int~ OK = 0;
+int~ CLOSED = 1;
+int~ ERROR = -1;
+int~ LEFT = 1;
+int~ ESCAPE = 256;
 
 { i64 u32 u32 -> i32 } simple_gfx_open = "C";
 { i64 u32 -> i32 } simple_gfx_present = "C";

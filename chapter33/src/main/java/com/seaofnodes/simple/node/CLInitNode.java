@@ -72,7 +72,17 @@ public class CLInitNode extends CFGNode implements MultiNode {
              !TypeStruct.startsClzPrefix(tmp._obj._name));
     }
 
-    public boolean bypass() { return instance() || ready()._type==TypeInteger.TRUE; }
+    private boolean preinit(Node dep) {
+        // Imported metadata is complete at SCCP's reset, not while parsing
+        // forward class references which do not yet have a StartCU.
+        if( CodeGen.CODE._phase.ordinal()<CodeGen.Phase.Opto.ordinal() ) return false;
+        CompUnit cu = cu();
+        if( cu==null ) return false;
+        if( cu._start!=null ) dep.addDepForwards(cu._start);
+        return cu._preinit;
+    }
+
+    public boolean bypass() { return instance() || preinit(this) || ready()._type==TypeInteger.TRUE; }
 
     @Override public Type compute() {
         // The pointer family can be known before its object shape during
@@ -83,22 +93,30 @@ public class CLInitNode extends CFGNode implements MultiNode {
         if( instance() )
             return TypeTuple.make(in(0)._type,mem()._type,mem()._type,Type.XCONTROL);
         Field flag = flag();
+        Type ready = preinit(this) ? TypeInteger.TRUE : ready()._type;
         Type slice = flag==null ? TypeMem.BOT : TypeMem.make(flag._alias,TypeInteger.TRUE).initialized(flag._alias);
         // Before Opto, the initializer has conservative effects. Once linked,
         // its Return supplies them through the ordinary dependency worklist.
         // Meet with incoming memory for the path that was already initialized.
-        Type bulk = ready()._type.isHigh() || mem()._type.isHigh() ? TypeMem.TOP :
-            ready()._type==TypeInteger.TRUE ? mem()._type : TypeMem.BOT;
-        if( bulk==TypeMem.BOT && ready()._type!=TypeInteger.TRUE &&
+        Type bulk = ready.isHigh() || mem()._type.isHigh() ? TypeMem.TOP :
+            ready==TypeInteger.TRUE ? mem()._type : TypeMem.BOT;
+        if( bulk==TypeMem.BOT && ready!=TypeInteger.TRUE &&
             CodeGen.CODE._phase.ordinal()>=CodeGen.Phase.Opto.ordinal() ) {
             FunNode target = CodeGen.CODE.link(cu());
             if( target!=null && target.ret()!=null ) {
                 Type result = addDepForwards(target.ret())._type;
                 Type effects = result instanceof TypeTuple tt ? tt.mem() : result.isHigh() ? TypeMem.TOP : TypeMem.BOT;
                 bulk = mem()._type.meet(effects);
+            } else {
+                // Loading an inline body can expose a private initializer
+                // whose unused summary was deleted. Keep the established
+                // bound until link() restores it, as CallEnd does for missing
+                // Return edges. Installing the target wakes this dependency.
+                addDepForwards(CodeGen.CODE._start);
+                if( _type instanceof TypeTuple old ) bulk = mem()._type.meet(old.mem());
             }
         }
-        Type call = ready()._type.isHigh() || ready()._type==TypeInteger.TRUE ? Type.XCONTROL : in(0)._type;
+        Type call = ready.isHigh() || ready==TypeInteger.TRUE ? Type.XCONTROL : in(0)._type;
         if( bulk instanceof TypeMem mem && !mem.isHigh() ) {
             mem=mem.after((TypeMem)mem()._type);
             if( flag!=null ) mem=mem.initialized(flag._alias);
@@ -112,7 +130,7 @@ public class CLInitNode extends CFGNode implements MultiNode {
         dep.addDep(ptr());
         dep.addDep(ready());
         if( instance() ) return idx==0 ? in(0) : mem();
-        if( ready()._type!=TypeInteger.TRUE ) return null;
+        if( !preinit(dep) && ready()._type!=TypeInteger.TRUE ) return null;
         if( idx==0 ) return in(0);
         if( idx==1 ) {
             Field flag=flag();

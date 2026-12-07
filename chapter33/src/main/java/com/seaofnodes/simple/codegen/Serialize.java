@@ -110,9 +110,9 @@ public class Serialize {
 
         BAOS baos = new BAOS();
         // A - Print the C0DE header; last byte is the version number.
-        // Format 14: TypeMem includes definitely-initialized class aliases.
+        // Format 16: preinitialized values are distinct from declaration types.
         // Earlier object formats must be rebuilt.
-        baos.write('C').write('0').write('D').write('E');
+        baos.write('C').write('0').write('D').write('G');
 
         // Count unique Types
         var types = new HashMap<Type,Integer>();
@@ -126,6 +126,8 @@ public class Serialize {
         // lookup in ElfReader can be fast.
         for( int i=0; i<clz.nkids(); i++ )
             clz.at(i).gather(types);
+        TypeTuple initial = CodeGen.CODE._compunits.get(units[0])._initial;
+        if( initial!=null ) initial.gather(types);
         // Gather types from all sources
         for( Node n : nodes ) {
             n._type.gather(types);
@@ -218,6 +220,8 @@ public class Serialize {
         // Defined units are loader metadata, not initialization dependencies.
         baos.packed4(units.length);
         for( String fname : units ) baos.packed4(strs.get(fname));
+        assert units.length==1;
+        baos.packed1(CodeGen.CODE._compunits.get(units[0])._preinit ? 1 : 0);
 
         // B.2 - Write the local->global mappings
         aliases.packed(baos,strs);
@@ -246,6 +250,8 @@ public class Serialize {
                 baos.packed4(types.get(t.at(i)));
         }
 
+
+        baos.packed4(initial==null ? 0 : types.get(initial));
 
         // Function summaries precede the graph, so declarations and call
         // behavior are available without allocating the implementation nodes.
@@ -342,7 +348,7 @@ public class Serialize {
         Type.TAGOFFS();
 
         // A - Read a header
-        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='E' )
+        if( bais.read()!='C' || bais.read()!='0' || bais.read()!='D' || bais.read()!='G' )
             throw new IllegalArgumentException("Unsupported serialized IR format; rebuild the object file "+elf._file);
 
         // B - Packed read of #strings, then strings
@@ -360,6 +366,7 @@ public class Serialize {
         elf._units = new String[bais.packed4()];
         for( int i=0; i<elf._units.length; i++ )
             elf._units[i] = strs[bais.packed4()];
+        elf._preinit = bais.packed1()!=0;
     }
 
     // --------------------------------------------------
@@ -375,7 +382,7 @@ public class Serialize {
         String[] strs = elf._strs;
         if( strs == null ) {
             // A - Read a header
-            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'E' )
+            if( bais.read() != 'C' || bais.read() != '0' || bais.read() != 'D' || bais.read() != 'G' )
                 throw new IllegalArgumentException( "Unsupported serialized IR format; rebuild the object file "+elf._file );
 
             // B - Packed read of #strings, then strings
@@ -392,6 +399,7 @@ public class Serialize {
             elf._units = new String[bais.packed4()];
             for( int i=0; i<elf._units.length; i++ )
                 elf._units[i] = strs[bais.packed4()];
+            elf._preinit = bais.packed1()!=0;
         }
 
         // B.2 - Read the local->global mappings.  Further down we will map
@@ -422,6 +430,9 @@ public class Serialize {
                                    fileAliases,aliases,
                                    fileFidxs  ,fidxs,
                                    fileRpcs   ,rpcs);
+        int initial = bais.packed4();
+        elf._initial = initial==0 ? null : (TypeTuple)types[initial];
+        assert elf._preinit==(elf._initial!=null);
 
         // aliases.set(0,0);
         // Check and collect first published symbols map to TypeStructs

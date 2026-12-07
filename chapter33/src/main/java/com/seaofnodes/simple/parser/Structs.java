@@ -184,7 +184,7 @@ final class Structs {
             // Field with sharper type
             Field old = tself.field(v._name);
             Field fld = v._extern!=0
-                ? Field.make(v._name,v.type(),v._extern,false,true)
+                ? Field.make(v._name,v.type(),v._extern,v._final,true)
                 : old == null
                 ? Field.make(v._name,v.type(),P._code.alias(P._ref._cname),v._final)
                 : old.makeFrom(v.type());

@@ -42,10 +42,38 @@ this analysis neither pre-initializes classes nor hoists their initializers.
 Precise memory slices carry only their own flag; bulk memory carries the
 remaining flags. Splitting, joining, lowering, and inlining preserve this
 division. A `$init` load consults its memory type rather than walking backward
-through callers. Summary serialization includes the set (IR format 14), so
+through callers. Summary serialization includes the set (IR format 16), so
 older object files must be rebuilt. This tracks one boolean fact per class,
 without introducing a general type-per-alias memory map or a second identity
 mapping just for class flags.
+
+Classes with only final constant fields can start initialized in their static
+data image. `StartCU.compute()` recognizes a narrow optimized initializer shape:
+constant field-memory slices or constant Stores into final fields, plus the
+class's own `$init = true` store, with no remaining calls, branches, or other
+memory effects. Each stored value must be a subtype (`isa`) of its declared
+field type. No separate analysis pass is needed. A nested
+class also requires its parent to be preinitialized, so removing its check
+cannot skip the parent's effects. `sys` qualifies under this rule.
+
+The result is retained on the compilation unit, written into the object file,
+and used to seed the entry memory's `$init` fact and remove redundant CLInit
+nodes. The static data image contains the constant fields and `$init = true`.
+Proven values are saved separately from declaration types: `i64 ~SECOND = 1000`
+keeps its eight-byte slot while the image contains 1000. Stores with broad
+declarations fold only after the whole initializer qualifies, so rejecting a
+side-effectful initializer cannot lose its writes. Imports retain both the
+declarations and the proven image values.
+Mutable fields and final fields whose initialization still has runtime effects
+remain on the ordinary first-touch path. This deliberately excludes more
+general constant initial-state images and initializer hoisting.
+
+An immutable native binding such as `i32 ~EIO = "C"` also needs no class
+initialization work. Its value is supplied by native storage and remains
+unknown to Simple; it has no slot in the class image. The final qualifier
+survives imports and forbids Simple writes, including in the class initializer.
+Unqualified numeric C bindings remain mutable. The CRT exports the error codes
+as C `const` objects, allowing `sys.libc` to preinitialize too.
 
 Unloaded function summaries retain their possible callees through function-pointer
 edges. These references keep a single default caller on each target without

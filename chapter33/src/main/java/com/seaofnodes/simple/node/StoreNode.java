@@ -6,6 +6,7 @@ import com.seaofnodes.print.ExprPrinter;
 
 import com.seaofnodes.simple.*;
 import com.seaofnodes.simple.codegen.CodeGen;
+import com.seaofnodes.simple.codegen.CompUnit;
 import com.seaofnodes.simple.codegen.GlobalBits;
 import com.seaofnodes.simple.type.*;
 import com.seaofnodes.simple.util.BAOS;
@@ -112,7 +113,7 @@ public class StoreNode extends MemOpNode {
         Field fld = ptr._obj.field(_name);
         if( fld==null && off() instanceof ConFldOffNode off ) fld = off._ts.field(_name);
         if( _alias!=1 && ptr._one && TypeStruct.startsClzPrefix(ptr._obj._name) &&
-            fld!=null && fld._final && decl.isConstant() )
+            fld!=null && fld._final && (decl.isConstant() || preinitialized(ptr,fld,val)) )
             // This singleton slice contains just the stored value. Copying
             // bulk memory's escapes would freeze a transient FULL bound into
             // the constant, permanently exposing unrelated private functions.
@@ -141,6 +142,16 @@ public class StoreNode extends MemOpNode {
         // Finality falls in the lattice, so do not promise mutability yet.
         boolean xfinal = ptr._obj._open || (fld != null && fld._final);
         return TypeMem.make(_alias,t,mem._one,mem._clz,xfinal,mem._escFs,mem._escAs,inits).escapesFrom(val,outside);
+    }
+
+    // A broad declared type still fixes the slot width. Only erase its Store
+    // once the whole initializer proved that this value is in the static image.
+    private boolean preinitialized(TypeMemPtr ptr, Field fld, Type value) {
+        if( !_init || fld._extern ) return false;
+        CompUnit cu = CodeGen.CODE._compunits.get(ptr._obj._name.substring(6).replace('.','/'));
+        if( cu==null ) return false;
+        if( cu._start!=null ) addDepForwards(cu._start);
+        return cu._preinit && cu.initialValue(fld)==value;
     }
 
     @Override
@@ -352,7 +363,7 @@ public class StoreNode extends MemOpNode {
             return null;
         TypeMemPtr tmp = (TypeMemPtr)ptr()._type;
         Field f = tmp._obj.field(_name);
-        if( f!=null && (tmp._ro || f._final) && !_init )
+        if( f!=null && (tmp._ro || f._final) && (!_init || f._extern) )
             return Parser.error("Cannot modify final field '"+_name+"'",_loc);
         return null;
     }

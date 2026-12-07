@@ -1,11 +1,11 @@
 // Optional background audio. All API calls belong on the game/main thread.
 // API and launch reference: audio.md beside this file.
-int OK = 0;
-int ERROR = -1;
-int BOOP = 1;
-int WIN = 2;
-int LOSE = 3;
-int RATE = 48000;
+int~ OK = 0;
+int~ ERROR = -1;
+int~ BOOP = 1;
+int~ WIN = 2;
+int~ LOSE = 3;
+int~ RATE = 48000;
 { i32 } simple_audio_open = "C";
 { i64 u32 -> i32 } simple_audio_load = "C";
 { i32 -> i32 } simple_audio_play = "C";

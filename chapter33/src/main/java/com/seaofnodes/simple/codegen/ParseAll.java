@@ -243,6 +243,8 @@ public abstract class ParseAll {
         ElfReader elf = code.getElf(cu._obj);
         elf.loadPublicTypes(code);
         cu._clz = elf._clz;
+        cu._preinit = elf._preinit;
+        cu._initial = elf._initial;
         cu.setStart(code);
         new ProjNode(cu._start,1,"$mem").init();
         for( FunctionSummary summary : elf._functions ) summary.install(code,cu);
@@ -261,6 +263,8 @@ public abstract class ParseAll {
         if( oldMem!=null ) code.releaseReplacedNode(oldMem);
         elf.loadSimple(code);
         cunit._clz = (TypeStruct)Parser.TYPES.get(TypeStruct.addClzPrefix(cunit._cname));
+        cunit._preinit = elf._preinit;
+        cunit._initial = elf._initial;
         StartNode lstart = (StartNode)elf._nodes.at(0);
         StopNode  lstop  = ( StopNode)elf._nodes.last();
         Ary<SummaryNode> replaced = new Ary<>(SummaryNode.class);
@@ -434,6 +438,10 @@ public abstract class ParseAll {
         if( clz == null )
             Parser.TYPES.put(clzName,clz = TypeStruct.make(clzName,true));
         cunit._clz = clz;
+        if( typedElf!=null ) {
+            cunit._preinit = typedElf._preinit;
+            cunit._initial = typedElf._initial;
+        }
         if( WORK.find(cunit) == -1 && NEEDS_LOAD.find(cunit) == -1 )
             enqueue(cunit);
         return cunit;

@@ -76,9 +76,10 @@ public final class StaticData {
         // Register before following fields: class objects may refer to each other.
         if( !obj.external && t instanceof TypeStruct ts )
             for( Field f : ts._fields )
-                if( !f._extern && f._t.isConstant() ) {
-                    target(f._t);
-                    if( clz && f._final && f._t instanceof TypeMemPtr ptr &&
+                if( !f._extern ) {
+                    Type value = initialValue(ts,f);
+                    target(value);
+                    if( clz && f._final && value instanceof TypeMemPtr ptr &&
                         pointerConstant(ptr) && !isClass(ptr._obj) )
                         object(ptr._obj).debugNames.add(ts._name.substring(TypeStruct.CLZ.length())+"."+f._fname);
                 }
@@ -131,7 +132,7 @@ public final class StaticData {
             while( bits.size()<obj.offset+off ) bits.write(0);
             if( f._fname=="[]" ) ((TypeConAry)f._t).write(bits);
             else {
-                Type value=f._t.isConstant() ? f._t : f._t.makeZero();
+                Type value = initialValue(ts,f);
                 int log=f._t.log_size();
                 Encoding.addN(log,value,bits);
                 if( (value instanceof TypeFunPtr fp && fp.notNull()) ||
@@ -140,6 +141,12 @@ public final class StaticData {
             }
         }
         while( bits.size()<obj.offset+ts.size() ) bits.write(0);
+    }
+
+    private Type initialValue(TypeStruct ts, Field fld) {
+        CompUnit cu = isClass(ts) ? owner(enc._code,ts) : null;
+        if( cu!=null && cu._preinit ) return cu.initialValue(fld);
+        return fld._t.isConstant() ? fld._t : fld._t.makeZero();
     }
 
     String functionSymbol(TypeFunPtr fp) {

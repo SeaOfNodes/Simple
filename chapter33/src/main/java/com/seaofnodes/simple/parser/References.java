@@ -224,7 +224,9 @@ final class References {
             Node mem = P.construction.storeMemory(expr);
             // Store to field
             mem.keep();
-            if( !P.construction.own(expr) && expr._type instanceof TypeMemPtr view && view._ro && P.ctrl()._type!=Type.XCONTROL )
+            if( P.ctrl()._type!=Type.XCONTROL &&
+                ((fld!=null && fld._extern && fld._final) ||
+                 (!P.construction.own(expr) && expr._type instanceof TypeMemPtr view && view._ro)) )
                 throw Parser.error("Cannot modify final field '"+name+"'",site);
             Node st = new StoreNode(P.loc(), name, alias, decl, P.ctrl(), mem, expr.unkeep(), off.unkeep(), lift, P.construction.own(expr)).peephole().keep();
             P.construction.store(expr,alias,st,mem);
@@ -254,7 +256,9 @@ final class References {
             // memory effects before storing this update's result.
             mem = P.construction.storeMemory(expr);
             mem.keep();
-            if( !P.construction.own(expr) && expr._type instanceof TypeMemPtr view && view._ro && P.ctrl()._type!=Type.XCONTROL )
+            if( P.ctrl()._type!=Type.XCONTROL &&
+                ((fld!=null && fld._extern && fld._final) ||
+                 (!P.construction.own(expr) && expr._type instanceof TypeMemPtr view && view._ro)) )
                 throw Parser.error("Cannot modify final field '"+name+"'",site);
             Node st = new StoreNode(P.loc(), name, alias, decl, P.ctrl(), mem, expr.unkeep(), off.unkeep(), op, P.construction.own(expr)).peephole().keep();
             P.construction.store(expr,alias,st,mem);
