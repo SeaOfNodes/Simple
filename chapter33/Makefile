@@ -23,18 +23,19 @@ test_cp1     := $(filter-out $(test_raw0) ,$(test_cp0))
 test_cp2     := $(filter-out $(test_raw1) ,$(test_cp1))
 test_cp3     := $(filter-out $(test_alone),$(test_cp2))
 test_cp4     := $(filter-out com.seaofnodes.simple.Chapter25Test,$(test_cp3))
-test_cp      := $(filter-out $(test_sys)  ,$(test_cp4))
+test_cp      := $(filter-out $(test_sys) com.seaofnodes.simple.TypeSetTest,$(test_cp4))
 
-# Measured groups keep class fixtures together. New tests join group 7 rather
+# Measured groups keep class fixtures together, including chapter and fuzzer
+# batches so they do not form a second wave at -j8. New tests join group 7 rather
 # than silently falling out of the suite. Each group has private native outputs.
-test_group0 := com.seaofnodes.simple.DrawTest
-test_group1 := com.seaofnodes.simple.GraphicsTest
-test_group2 := $(addprefix com.seaofnodes.simple.,TimeTest MemoryEncodingTest ChainedComparisonTest ParserTest Chapter28bTest)
-test_group3 := $(addprefix com.seaofnodes.simple.,StringFormatTest StaticDataTest PhaseTest FinalConstructionTest PartialReadTest EscapeFlowTest CallEndTest BulkMemPhiTest)
-test_group4 := $(addprefix com.seaofnodes.simple.,BreakoutTest ConvertNodeTest ArithNodeTest MethodAccessTest Int32Test MinusNodeTest ConstructorCompletionTest)
-test_group5 := $(addprefix com.seaofnodes.simple.,TerminalInputTest ParserDiagnosticTest ArrayInitTest MethodFieldsTest ConstantArrayTest BoundaryTest IntegerLiteralTest ConstructionRequirementsTest)
-test_group6 := $(addprefix com.seaofnodes.simple.,AssemblyDumpTest AudioTest MathTest TicTacToeTest ModTest SelectiveLoadingTest FloatComparisonNativeTest SchedulingTest SeparateCompilationTest ConstructionGroupTest CompoundAssignmentTest)
-test_group7 := $(filter-out $(test_group0) $(test_group1) $(test_group2) $(test_group3) $(test_group4) $(test_group5) $(test_group6),$(test_cp))
+test_group0 := $(addprefix com.seaofnodes.simple.,BreakoutTest ConvertNodeTest StreamIOTest ReceiverTest PrefixUpdateTest ClassInitReturnTest ConstructionRequirementsTest Chapter28bTest)
+test_group1 := $(addprefix com.seaofnodes.simple.,StringFormatTest TicTacToeTest StaticDataTest Chapter33Test FloatNegationNativeTest MethodAccessTest Int32Test MutabilityTest CallEndTest)
+test_group2 := $(addprefix com.seaofnodes.simple.,TimeTest SeparateCompilationTest BrainFuckTest MergeSortTest ArrayInitTest FloatComparisonNativeTest MemoryEncodingTest AssemblyDumpTest EscapeFlowTest BulkMemPhiTest)
+test_group3 := $(addprefix com.seaofnodes.simple.,GraphicsTest IncrementalBuildTest MathTest ParserDiagnosticTest IntrinsicTest ArithNodeTest PointsToTest ConstructorCompletionTest MemJoinTest)
+test_group4 := $(addprefix com.seaofnodes.simple.,DrawTest GlobalAssignmentTest AudioTest ModTest MethodFieldsTest BoundaryTest RuntimeArgsTest CompoundAssignmentTest BAOSTest)
+test_group5 := $(test_sys) $(test_raw0) $(addprefix com.seaofnodes.simple.,SelectiveLoadingTest ConstantArrayTest PartialReadTest ChainedComparisonTest)
+test_group6 := $(addprefix com.seaofnodes.simple.,FuzzerWrap ClassInitDependenciesTest PhaseTest FinalConstructionTest ConstructionGroupTest ParserTest)
+test_group7 := $(test_raw1) $(filter-out $(test_group0) $(test_group1) $(test_group2) $(test_group3) $(test_group4) $(test_group5) $(test_group6),$(test_cp))
 test_groups := $(addprefix tests_group,0 1 2 3 4 5 6 7)
 
 # Fast compiler checks retain the full lattice, chapter/backend regressions,
@@ -127,7 +128,7 @@ tests_nographics:
 
 #######################################################
 # Base launch line for JVM tests
-.PHONY: tests_raw0 tests_raw1 tests_alone tests_programs tests_sys $(test_groups) tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
+.PHONY: tests_raw0 tests_raw1 tests_alone tests_programs tests_sys tests_typeset $(test_groups) tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
 
 # Tests that do NOT need sys.smp
 tests_raw0:	$(CLZDIR)/main/.mtag $(CLZDIR)/test/.ttag $(RELEASE_CRT)
@@ -141,11 +142,17 @@ tests_raw1:	$(CLZDIR)/main/.mtag $(CLZDIR)/test/.ttag $(RELEASE_CRT)
 	@$(TEST_JVM) org.junit.runner.JUnitCore $(test_raw1)
 
 # Larger regressions, including BrainFuck's standard-library buffer variant.
-tests_alone: tests_programs tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
+tests_alone: tests_programs tests_typeset tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
 tests_programs: $(main_classes) $(test_classes) $(RELEASE_SYS) $(RELEASE_CRT)
 	@echo "testing " $(filter-out com.seaofnodes.simple.TypeTest,$(test_alone))
 	@[ -d $(OBJS) ] || mkdir -p $(OBJS)
 	@$(TEST_JVM) org.junit.runner.JUnitCore $(filter-out com.seaofnodes.simple.TypeTest,$(test_alone))
+
+# Measure intern-hit allocations without preceding compiler tests changing JIT
+# profiles. Keep the zero-allocation assertion, and use a fresh JVM in sanity too.
+tests_typeset: $(test_classes)
+	@echo "testing TypeSet allocation and lattice checks"
+	@$(TEST_JVM) org.junit.runner.JUnitCore com.seaofnodes.simple.TypeSetTest
 
 # Partition the lattice's outer type loop across processes: type interning and
 # cyclic traversal scratch state are shared mutable data within a JVM. Part 0
@@ -174,7 +181,7 @@ $(sanity_groups): sanity_group%: $(test_classes) $(TEST_SYS) $(RELEASE_SYS) $(RE
 	@echo "testing $@: $(sanity_group$*)"
 	@cd build/tests/$@ && $(TEST_JVM) org.junit.runner.JUnitCore $(sanity_group$*)
 
-sanity: $(sanity_groups) tests_raw0 tests_raw1 fuzzer tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
+sanity: $(sanity_groups) tests_raw0 tests_raw1 fuzzer tests_typeset tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
 	@echo "All sanity checks passed"
 
 # One test method (or the whole class when METHOD is omitted).
@@ -184,9 +191,8 @@ METHOD ?=
 test: $(main_classes) $(test_classes) $(RELEASE_SYS) $(RELEASE_CRT)
 	@$(TEST_JVM) com.seaofnodes.simple.TestRunner "$(CLASS)" "$(METHOD)"
 
-# At -j8, start the remaining chapter cohorts before the short lattice parts
-# so their native links overlap the earlier groups instead of forming a tail.
-tests: $(test_groups) tests_sys fuzzer tests_raw1 tests_raw0 tests_alone
+# At -j8, only the short isolated type checks remain after the balanced groups.
+tests: $(test_groups) tests_typeset tests_lattice0 tests_lattice1 tests_lattice2 tests_lattice3
 	@echo "All tests passed"
 
 
