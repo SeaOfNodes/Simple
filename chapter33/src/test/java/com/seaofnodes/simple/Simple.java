@@ -52,6 +52,8 @@ Options:
   --dump-after-finalize-ir - dump after field layout and IR finalization
   --dump-after-allocation  - dump points-to facts; allocation is analysis-only
   --dump-call-graph        - dump calls and loop frames, indented by dominators
+  --dump-allocation-signatures - infer and dump experimental allocation signatures
+  --dump-allocation-choices - show fixed-stack candidates and unmatched allocations
   --dump-after-type-check  - dump intermediate representation after type check pass
   --dump-after-lower       - dump expanded class initialization before loop trees
   --dump-after-select      - dump intermediate representation after instruction selection pass
@@ -142,6 +144,8 @@ Options:
             case "--dump-after-loop-tree":    dump |=  1<<Phase.LoopTree  .ordinal()   ; break;
             case "--dump-after-allocation":   dump |=  1<<Phase.Allocation.ordinal()  ; break;
             case "--dump-call-graph":         dump |= CodeGen.DUMP_CALL_GRAPH         ; break;
+            case "--dump-allocation-signatures": dump |= CodeGen.DUMP_ALLOCATION_SIGNATURES; break;
+            case "--dump-allocation-choices": dump |= CodeGen.DUMP_ALLOCATION_CHOICES; break;
             case "--dump-after-select":       dump |=  1<<Phase.Select    .ordinal()   ; break;
             case "--dump-after-gcm":          dump |=  1<<Phase.Schedule  .ordinal()   ; break;
             case "--dump-after-local-sched":  dump |=  1<<Phase.LocalSched.ordinal()   ; break;

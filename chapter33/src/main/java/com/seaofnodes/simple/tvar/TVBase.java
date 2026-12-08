@@ -24,6 +24,6 @@ public final class TVBase extends TVar {
     }
 
     @Override void print(SB out, Printer printer) {
-        _sites.str(out.p("sites"));
+        printer.sites(_sites,out.p("sites"));
     }
 }

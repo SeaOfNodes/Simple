@@ -135,7 +135,8 @@ ranking multiple valid allocation strategies.
 ## Standalone structural core
 
 The `com.seaofnodes.simple.tvar` package distills AA's TV3 implementation into
-six classes. It is not called by Allocation and has no Node/CodeGen dependency.
+six classes. It has no Node/CodeGen dependency; Allocation's experimental
+signature builder now uses it.
 
 - `TVar` supplies representative lookup, destructive structural unification,
   memoized fresh copying, and printing that displays cycles and shared terms.
@@ -154,11 +155,13 @@ six classes. It is not called by Allocation and has no Node/CodeGen dependency.
   the remainder, which can be unresolved or bound to another row. Null closes
   the row. Closed rows match exactly, unlike AA's closed-struct intersection.
 
-`P.buf` and `Q.buf` are distinct opaque labels. There is no automatic parsing,
-alpha-renaming, or owner-alias resolution based on their spelling. A future
-allocation-signature builder must map owners/fields into a common label scheme
-before matching signatures, or replace these labels with structural owner/field
-keys. Merely spelling a qualified name does not prove that P and Q are distinct.
+The core still treats labels as opaque. The signature builder puts a field row
+under each owner TVPtr and labels fields with their unique compiler alias plus
+the source spelling. Thus `Person.name` and `UF.name` have distinct labels;
+two Scan owner variables have independent rows with the same Scan.buf label.
+The symbolic owner is never part of the label text. Freshening preserves labels
+and copies the owner variables. Equal NewNode provenance sets do not unify two
+otherwise independent owner variables.
 
 Freshening uses one identity map across the whole graph, entering each copy
 before visiting children. Repeated variables stay shared within the copy;
@@ -175,6 +178,97 @@ rho spines are rejected. These are structural row constraints, not proofs of
 heap disjointness, ownership, replacement, or safe drop. `TVarTest` exercises
 cycles, fresh sharing, independent instantiation, non-generic references,
 site-set union, and the shared-rho input/output pattern with an unchanged fact.
+
+## First signature-walk checkpoint
+
+`Allocation.signatures()` builds `AllocationSignatures` on demand. Its DFS walks
+function call targets before callers. Local definition walks cut at parameters
+and CallEnds, avoiding the IR edges that would pull other callers into a summary.
+Loop Phis are equality constraints within a function; recursion is an explicit
+boundary, pending SCC handling. The diagnostic CallGraph's global dominators
+are not used. Normal compilation does not yet pay for this experiment.
+
+The function term is a TVLambda with an input row of pointer arguments and
+static roots and an output row containing the pointer return, if any, plus
+explicit retained roots. Each pointer contains a TypeSet of provenance IDs and
+an open field row. Empty provenance on a formal means symbolic, not unreachable.
+Pointer parameters conservatively count as uses; scalar computations add no
+allocation relationships. Loads and weak stores equate the field variable with
+the loaded/stored pointer. Input and output share the resulting field graph:
+this is a flow-insensitive constraint summary, not an ordered state transition.
+
+Freshening the entire signature at a call preserves argument/result/field
+sharing within that instance, while keeping unrelated calls independent.
+Possible indirect targets each get an instance whose constraints meet at the
+actuals and result. Unification deliberately loses distinctions at Phi/weak
+store joins; it must not be interpreted as proof of runtime object identity.
+Factories retain NewNode provenance while producing distinct variables at
+different calls. Static views are rebound to the caller's static roots; class
+constants use the class name so differing views still denote one singleton.
+Function templates never receive the caller's concrete sites.
+
+For `scan.match`, the inferred signature describes symbolic `self.buf`, with
+no returned or retained pointer. `scan.skip` returns the same symbolic self.
+In `parseAryI64`, call-site instances receive the locally created scanner;
+the returned aryi64 has a different variable. This addresses the earlier
+unrelated-caller contamination without yet choosing the scanner's frame.
+
+Known process termination (`_exit` with the libc signature) adds no allocation
+constraints or incomplete marker. The call and structural CFG remain intact;
+process termination is stronger than a general nonreturning function.
+
+Unknown/native calls and unloaded summaries record retained arguments and an
+unknown pointer result. Raw pointer conversion also records retention. Such
+calls can mutate arbitrary fields, which this first experiment does not model;
+the function and its callers are marked **incomplete**. Runtime class-init
+calls, recursive edges, and unhandled pointer operations likewise mark the
+summary incomplete. Even a complete constraint summary is not yet an ownership
+or non-escape proof: aliases, memory history, ordering, and frame requirements
+still need their own interpretation. No storage or IR change consumes this data.
+
+The function-wide incomplete marker is deliberately coarse. A future lifetime
+query for a particular object can ignore an ordinary native call if that object
+is unreachable from the call's arguments and previously published state,
+including raw-pointer exposure. Not passing the object directly is insufficient:
+an argument's fields or a global may provide access to it.
+
+`--dump-allocation-signatures` prints templates, local allocations, call-site
+instances, and boundary reasons. `AllocationSignaturesTest` checks independent
+calls, factory provenance, shared fields and static roots, loops/cyclic fields,
+explicit boundaries, the source scanner, and unchanged IR. `TVarTest` additionally
+checks provenance union and freshening through a recursive pointer structure.
+
+## First fixed-stack heuristic
+
+`AllocationChoices` consumes the points-to allocation inventory and completed
+allocation signatures. It picks a fixed slot in the allocating function when
+the size is a known nonnegative constant, the allocation is outside loops,
+the signature has no unresolved effects, and the allocation variable is not
+reachable from any boundary root: input parameters/static objects, the returned
+pointer, or explicitly retained pointers. Reachability includes fields and
+cycles, and is computed once per root category per function. It follows edges
+outward: a local scanner borrowing the input string does not thereby escape.
+Variable identity, not shared NewNode provenance, determines reachability.
+
+Each invocation supplies its own frame. Multiple callers, including a caller
+loop, do not prevent a singleton allocation inside the callee from using its
+own frame. An allocation inside the callee's loop is not a singleton for that
+frame; this pass defers loop-iteration placement rather than reusing a slot
+without proving that earlier iterations have released it. Similarly, returned
+allocations are deferred until caller-frame placement is implemented.
+
+The first concrete match is the scanner in `sys.aryi64.parseAryI64`: fixed size,
+allocated before the loop, borrowed by scanner helpers, absent from the function
+boundary roots. The returned aryi64 and its backing arrays require an outward
+lifetime and are unmatched by this rule. No last-use optimization is needed for
+the scanner: retaining its slot until the function returns is sufficient.
+
+Every NewNode in the existing PointsTo inventory receives a diagnostic result,
+including allocations missing a signature. Unmatched results list all failed
+conditions, so reason counts can overlap. The incomplete-signature guard is
+deliberately conservative until effect queries become object-specific. This
+heuristic does not change IR or code generation, reject otherwise valid code,
+infer replacement/drop, or select a growing tip. Those remain separate steps.
 
 ## References
 

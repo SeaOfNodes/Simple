@@ -294,6 +294,20 @@ public final class TypeSet {
     public SB str(SB sb) { return str(sb,null); }
     public String str(int[] external) { return str(new SB(),external).toString(); }
     public SB str(SB sb, int[] external) {
+        return str(sb,external,null);
+    }
+    /** Optional names for finite members, e.g. allocation-site Node IDs. */
+    public SB str(SB sb, int[] external, HashMap<Integer,String> names) {
+        if( names!=null && isFinite() ) {
+            sb.p('[');
+            for( int id = next(-1); id>=0; id = next(id) ) {
+                String name = names.get(id);
+                if( name==null ) sb.p(id); else sb.p(name);
+                sb.p(',');
+            }
+            if( this!=EMPTY ) sb.unchar();
+            return sb.p(']');
+        }
         // Without an ownership mask, differing defaults cannot be interpreted
         // as a member list. Print the defaults and their finite XOR exceptions.
         if( external==null && localDefault()!=externalDefault() ) {

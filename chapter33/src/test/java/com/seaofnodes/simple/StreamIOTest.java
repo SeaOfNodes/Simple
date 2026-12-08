@@ -11,6 +11,14 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class StreamIOTest extends TestC {
+    @Test public void testFileIOFromSource() throws Exception {
+        // A late pre-init proof lets an array-length load look through CLInit.
+        // The load itself must be queued, regardless of CLInit's worklist order.
+        new CodeGen("src/main/smp",null,null,"FileIO",
+            Files.readString(Path.of("docs/examples/FileIO.smp")),123,true,TypeInteger.BOT)
+            .driver(CodeGen.Phase.TypeCheck);
+    }
+
     @Test public void testReadUntilEOF() throws Exception {
         String src="""
             val main={ ->

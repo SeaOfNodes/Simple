@@ -252,7 +252,13 @@ public class CodeGen {
 
     // Verbose printing during compilation
     public static final int DUMP_CALL_GRAPH = 1<<29;
+    public static final int DUMP_ALLOCATION_SIGNATURES = 1<<28;
+    public static final int DUMP_ALLOCATION_CHOICES = 1<<27;
     private void dump(int dump) {
+        if( _phase==Phase.Allocation && (dump & DUMP_ALLOCATION_CHOICES)!=0 )
+            System.err.print(_allocation.choices());
+        if( _phase==Phase.Allocation && (dump & DUMP_ALLOCATION_SIGNATURES)!=0 )
+            System.err.print(_allocation.signatures());
         if( _phase==Phase.Allocation && (dump & DUMP_CALL_GRAPH)!=0 )
             System.err.print(_allocation.callGraph());
         int p2 = _phase.ordinal();

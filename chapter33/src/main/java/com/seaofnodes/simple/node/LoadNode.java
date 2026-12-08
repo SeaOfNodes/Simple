@@ -302,9 +302,7 @@ public class LoadNode extends MemOpNode {
                 break;
             case ProjNode proj:
                 if( proj._idx==1 && proj.in(0) instanceof CLInitNode init ) {
-                    addDep(init.ptr());
-                    addDep(init.ready());
-                    if( !init.bypass() ) return null;
+                    if( !init.bypass(this) ) return null;
                     // A search must not materialize pcopy's memory facts.
                     mem = init.mem();
                     break;

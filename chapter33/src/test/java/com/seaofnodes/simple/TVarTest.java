@@ -6,6 +6,22 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TVarTest {
+    @Test public void testPointerSitesAndRecursiveFresh() {
+        TVLeaf a = new TVLeaf(), b = new TVLeaf();
+        TVPtr left = new TVPtr(TypeSet.of(10),row("next",a,null));
+        TVPtr right = new TVPtr(TypeSet.of(20),row("next",b,null));
+        a.unify(left);
+        b.unify(right);
+        left.unify(right);
+        assertSame(TypeSet.of(10,20),left.sites());
+        assertSame(left.find(),struct(left.target()).field("next"));
+        TVPtr copy = (TVPtr)left.fresh();
+        copy.unify(new TVPtr(TypeSet.of(30),new TVLeaf()));
+        assertSame(TypeSet.of(10,20,30),copy.sites());
+        assertSame(TypeSet.of(10,20),left.sites());
+        assertSame(copy.find(),struct(copy.target()).field("next"));
+    }
+
     private static TVStruct row(String field, TVar value, TVar rho) {
         return new TVStruct(new String[]{field},new TVar[]{value},rho);
     }
@@ -138,6 +154,7 @@ public class TVarTest {
     @Test public void testReplacementSignaturePreservesRho() {
         TVLeaf old = new TVLeaf(), rho = new TVLeaf();
         TVLambda signature = new TVLambda(row("P.buf",old,rho),row("P.buf",new TVBase(99),rho));
+        assertEquals("{{[P.buf -> V2] | rho3} -> {[P.buf -> sites[ 99]] | rho3}}",signature.toString());
         TVLambda call = (TVLambda)signature.fresh();
         TVStruct input = struct(call.input()), output = struct(call.result());
         assertSame(input.rho(),output.rho());
@@ -187,7 +204,15 @@ public class TVarTest {
     @Test public void testRhoNameIsReservedAndPrinted() {
         TVStruct row = row("rho",new TVBase(1),new TVLeaf());
         assertTrue(row.toString().contains("[rho ->"));
-        assertTrue(row.toString().contains("| <rho> = rho"));
+        assertTrue(row.toString().endsWith(" | }"));
+        TVPtr buf = new TVPtr(new TVStruct(new String[0],new TVar[0],new TVLeaf()));
+        TVPtr self = new TVPtr(row("alias72:buf",buf,new TVLeaf()));
+        TVLambda skip = new TVLambda(row("arg2",self,null),row("return",self,null));
+        assertEquals("{{[arg2 -> V2=ptr([], {[alias72:buf -> _] | })]} -> {[return -> V2]}}",skip.toString());
+        buf.unify(new TVPtr(TypeSet.of(2693),new TVLeaf()));
+        var sites = new java.util.HashMap<Integer,String>();
+        sites.put(2693,"New#2693");
+        assertEquals("{{[arg2 -> V2=ptr([], {[alias72:buf -> ptr([New#2693])] | })]} -> {[return -> V2]}}",skip.toString(null,sites));
         fails("Reserved row label",() -> row(new String(TVStruct.RHO),new TVLeaf(),null));
     }
 
@@ -199,7 +224,7 @@ public class TVarTest {
         TVStruct recursive = row("next",self,null);
         self.unify(recursive);
         assertSame(recursive,recursive.field("next"));
-        assertEquals("T0={[next -> T0]}",recursive.toString());
+        assertEquals("V0={[next -> V0]}",recursive.toString());
     }
 
     @Test public void testEmptyRowWrappersAndConstructorMismatch() {

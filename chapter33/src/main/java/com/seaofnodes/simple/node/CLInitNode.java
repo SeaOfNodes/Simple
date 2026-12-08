@@ -82,7 +82,16 @@ public class CLInitNode extends CFGNode implements MultiNode {
         return cu._preinit;
     }
 
-    public boolean bypass() { return instance() || preinit(this) || ready()._type==TypeInteger.TRUE; }
+    public boolean bypass() { return bypass(this); }
+    public boolean bypass(Node dep) {
+        // A distant memory search needs the metadata dependency itself: this
+        // node can still be queued when pre-initialization becomes provable.
+        // Also observe rewiring, not just the types of the current inputs.
+        if( dep!=this ) dep.addDepForwards(this);
+        dep.addDepForwards(ptr());
+        dep.addDepForwards(ready());
+        return instance() || preinit(dep) || ready()._type==TypeInteger.TRUE;
+    }
 
     @Override public Type compute() {
         // The pointer family can be known before its object shape during

@@ -47,10 +47,27 @@ vertex removal.
 The first lifetime/strategy prototype has been removed. The
 [allocation design notes](docs/allocation-design.md) preserve why global
 call-graph LCAs were too weak and the proposed next experiment with polymorphic
-allocation signatures. These are design notes, not implemented analysis.
-The standalone `tvar` package now supplies structural unification and fresh
-copies for that experiment, including rows with a reserved `<rho>` remainder.
-It is covered by `TVarTest` and is not yet connected to Allocation.
+allocation signatures. The experimental `AllocationSignatures` walk now
+instantiates callee signatures with fresh TVars at each call site. It is invoked
+on demand with `code._allocation.signatures()` or
+`--dump-allocation-signatures`; normal compilation still computes only PointsTo.
+The standalone `tvar` package supplies structural unification and fresh copies,
+including rows with a reserved `<rho>` remainder. Pointer variables carry site
+sets and their own field rows, with field aliases distinguishing unrelated
+classes' same-spelled fields. `AllocationSignaturesTest` checks caller isolation,
+returned arguments, field retention, static sharing, and the source scanner.
+Native/unloaded calls, recursion, and runtime class initialization remain
+explicit incomplete boundaries. These signatures do not establish lifetimes
+or prove replacement/drop safety.
+
+`code._allocation.choices()` / `--dump-allocation-choices` applies the first
+storage heuristic: a constant-size allocation, outside loops, that remains
+local to a complete function signature can use a fixed slot in that function's
+frame. Boundary reachability follows fields from parameters/statics, the result,
+and retained pointers. Every NewNode is listed with either its frame and size
+or the reasons no lifetime choice was found. Loop/caller placement, growing
+tips, and hand-over-hand replacement remain deferred. Choices are diagnostic;
+they do not alter generated allocation or reclamation code.
 
 Every class initializer (`<clinit>`) returns an `i64` status, including implicit
 returns of its final expression. Simple ignores the result of internal class

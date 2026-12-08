@@ -7,9 +7,9 @@ import java.util.HashSet;
 import java.util.TreeMap;
 
 /** A row of labeled terms and an optional remainder variable.  Labels are
- *  immutable, interned, fully qualified names: P.buf and Q.buf are different
- *  slots.  Mapping symbolic owners/aliases onto labels is left to the
- *  allocation analysis.  Unlike AA, closed rows unify exactly; they do not
+ *  immutable, interned names. The core treats labels as opaque; allocation
+ *  signatures use field aliases inside a separate row for each owner pointer.
+ *  Unlike AA, closed rows unify exactly; they do not
  *  intersect their fields. */
 public final class TVStruct extends TVar {
     // Reserved structural edge; '<' and '>' cannot occur in a source field name.
@@ -109,9 +109,15 @@ public final class TVStruct extends TVar {
         out.p('{');
         for( int i = 0; i<_labels.length; i++ ) {
             if( i!=0 ) out.p(", ");
-            out.p('[').p(_labels[i]).p(" -> "); printer.print(arg(i),out); out.p(']');
+            out.p('[').p(printer.label(_labels[i])).p(" -> "); printer.print(arg(i),out); out.p(']');
         }
-        if( rho()!=null ) { out.p(" | ").p(RHO).p(" = "); printer.print(rho(),out); }
+        TVar rho = rho();
+        if( rho!=null ) {
+            out.p(" | ");
+            // An anonymous open tail needs only the bar. Keep names where
+            // sharing relates this remainder to another row in the signature.
+            if( !(rho instanceof TVLeaf) || printer.shared(rho) ) printer.print(rho,out);
+        }
         out.p('}');
     }
 }

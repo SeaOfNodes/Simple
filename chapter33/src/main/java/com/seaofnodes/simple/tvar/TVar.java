@@ -1,7 +1,9 @@
 package com.seaofnodes.simple.tvar;
 
 import com.seaofnodes.simple.util.SB;
+import com.seaofnodes.simple.type.TypeSet;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 
 /** Structural type variables, distilled from AA's TV3.  No IR dependencies,
@@ -9,9 +11,9 @@ import java.util.IdentityHashMap;
  *  error discard the attempted inference, not just its last equation.
  *  Recursive fields are supported; row tails must describe finite rows. */
 public abstract class TVar implements Cloneable {
-    private TVar _uf;             // Null at a representative.
-    private int _rank;
-    TVar[] _args;
+    private TVar _uf;             // Points to set leader, or null if the set leader
+    private int _rank;            // Used break UF ties towards the same winner
+    TVar[] _args;                 // Structural children; meaning varies by subclass
 
     TVar(TVar... args) { _args = args; }
 
@@ -41,6 +43,8 @@ public abstract class TVar implements Cloneable {
         root._args[i] = arg2;    // Guarded store
         return arg2;
     }
+
+    public final int nArgs() { return find()._args.length; }
 
     /** Unify two graphs; true iff their representatives were distinct.
      *  Link matching constructors before descending, closing recursive pairs.
@@ -141,26 +145,52 @@ public abstract class TVar implements Cloneable {
         leaf._row = true;
     }
 
-    // Local print IDs make output deterministic and show cycles/sharing without
-    // a static UID allocator or a compiler reset hook.
+    // Count references before printing so only shared/cyclic terms need labels.
+    // Local traversal IDs require neither a static allocator nor a reset hook.
     static final class Printer {
         private final IdentityHashMap<TVar,Integer> _ids = new IdentityHashMap<>();
+        private final HashSet<TVar> _shared = new HashSet<>();
+        private final HashSet<TVar> _printed = new HashSet<>();
+        private final HashMap<String,String> _labels;
+        private final HashMap<Integer,String> _sites;
+
+        Printer(TVar root, HashMap<String,String> labels, HashMap<Integer,String> sites) {
+            _labels = labels; _sites = sites; visit(root);
+        }
+        String label(String label) { return _labels==null ? label : _labels.getOrDefault(label,label); }
+        void sites(TypeSet sites, SB out) { sites.str(out,null,_sites); }
+        private void visit(TVar value) {
+            value = value.find();
+            if( _ids.containsKey(value) ) { _shared.add(value); return; }
+            _ids.put(value,_ids.size());
+            for( TVar arg : value._args ) if( arg!=null ) visit(arg);
+        }
+        boolean shared(TVar value) { return _shared.contains(value.find()); }
+
         void print(TVar value, SB out) {
             value = value.find();
-            Integer old = _ids.get(value);
-            int id = old==null ? _ids.size() : old;
-            out.p(value instanceof TVLeaf leaf ? leaf._row ? "rho" : "V" : "T").p(id);
-            if( old!=null ) return;
-            _ids.put(value,id);
-            if( !(value instanceof TVLeaf) ) { out.p('='); value.print(out,this); }
+            if( value instanceof TVLeaf leaf ) {
+                out.p(leaf._row ? "rho" : "V").p(_ids.get(value));
+                return;
+            }
+            if( shared(value) ) {
+                out.p('V').p(_ids.get(value));
+                if( !_printed.add(value) ) return;
+                out.p('=');
+            }
+            value.print(out,this);
         }
     }
 
     abstract void print(SB out, Printer printer);
 
-    @Override public final String toString() {
+    @Override public final String toString() { return toString(null); }
+
+    /** Optional display names; structural labels and unification are unchanged. */
+    public final String toString(HashMap<String,String> labels) { return toString(labels,null); }
+    public final String toString(HashMap<String,String> labels, HashMap<Integer,String> sites) {
         SB out = new SB();
-        new Printer().print(this,out);
+        new Printer(this,labels,sites).print(this,out);
         return out.toString();
     }
 }

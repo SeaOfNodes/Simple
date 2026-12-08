@@ -54,6 +54,15 @@ public final class Intrinsic {
         return op!=null && op.pure && op.signature(call.tfp());
     }
 
+    // Process termination ends all allocation lifetimes. This is stronger than
+    // merely not returning (a loop or callback can still use/retain storage).
+    // Keep the actual call and its structural CFG edges; it is NOT pure.
+    public static boolean exitsProcess(CallNode call) {
+        return call.fptr()._type instanceof TypeFunPtr fp && fp.notNull() && fp.isConstant() &&
+            fp.nargs()==2 && fp.arg(1)==TypeInteger.I32 && fp.ret()==TypeInteger.I32 &&
+            "_exit".equals(CodeGen.CODE.externFunc(fp.fidx()));
+    }
+
     public static TypeTuple compute(CallNode call, Node dep) {
         if( !pure(call) ) return null;
         return TypeTuple.make(Type.CONTROL,dep.addDep(call.mem())._type,call.tfp().ret());
