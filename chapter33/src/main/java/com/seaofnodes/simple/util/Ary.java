@@ -86,7 +86,7 @@ public class Ary<E> extends AbstractList<E> implements List<E> {
      *  @return element inserted */
     public E insert( E e, int i ) {
         setLen(_len+1);
-        System.arraycopy(_es,i,_es,i+1,_len-i);
+        System.arraycopy(_es,i,_es,i+1,_len-i-1);
         _es[i] = e;
         return e;
     }

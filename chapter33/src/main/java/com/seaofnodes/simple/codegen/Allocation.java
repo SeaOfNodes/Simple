@@ -4,8 +4,15 @@ package com.seaofnodes.simple.codegen;
  *  lifetime selection and allocation/reclamation rewrites come later. */
 public final class Allocation {
     public final PointsTo _pointsTo;
+    private final CodeGen _code;
 
-    public Allocation(CodeGen code) { _pointsTo = new PointsTo(code); }
+    public Allocation(CodeGen code) {
+        _code = code;
+        _pointsTo = new PointsTo(code);
+    }
+
+    // Diagnostic view, built only on request while stopped at Allocation.
+    public CallGraph callGraph() { return new CallGraph(_code); }
 
     @Override public String toString() { return _pointsTo.toString(); }
 }

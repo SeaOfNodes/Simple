@@ -114,7 +114,11 @@ Useful implementation facts:
   The old collisionsAndBoost sound expectations are fixed.
 
 Keep arithmetic compact, but space assignments, compound assignments, and
-relational operators. Preserve deliberate column alignment above other spacing
+relational operators. Write assignments with spaces around the equals sign,
+including declarations and loop clauses: `var loop = n._ltree;`.
+Prefer the project's `SB` over `StringBuilder` for Java text construction;
+use its `p`, `pobj`, and indentation helpers in printers.
+Preserve deliberate column alignment above other spacing
 rules. Align parallel statements into columns so their similarities and
 differences stand out (Cliff's 2-D or rectangular coding). For example, pad
 `trueExits` by one space to align its assignment and RHS with `falseExits`.

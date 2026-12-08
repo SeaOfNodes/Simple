@@ -24,6 +24,31 @@ Use `--dump-after-allocation` to print the facts, or set the JVM property
 `-Dsimple.pointsTo.dump=true` when running tests. `PointsToTest` covers local
 objects, fields, arrays, loops, recursion, escapes, and imported summaries.
 
+`--dump-call-graph` prints the ASCII view at Allocation: functions,
+distinct call sites, and loop-iteration frames, in topological order and indented
+by their nesting dominator tree. Call edges include conditional class
+initialization. This is activation nesting, not ordinary CFG dominance; a loop
+frame lasts one iteration. Default callers, unloaded summaries, and native or
+unknown targets remain explicit boundaries. Recursive cycles and vertices
+downstream of them are listed separately, without claiming a topological order
+or dominator. Recursion handling for allocation remains future work.
+
+While stopped at Allocation, `code._allocation.callGraph().print("main",false)`
+focuses the display on functions reachable from `main`, retaining full-graph
+dominators and incoming caller IDs. Pass `true` to include individual allocation
+sites and sizes instead of just counts. Pointer uses remain in the separate
+PointsTo dump. The graph is built only when requested, not during normal
+compilation. Its global dominators describe graph nesting, not object lifetimes:
+unrelated callers of a shared function do not extend a local object's lifetime.
+`CallGraphTest` checks nesting, shared
+callees, class initialization, recursion boundaries, and dominators against
+vertex removal.
+
+The first lifetime/strategy prototype has been removed. The
+[allocation design notes](docs/allocation-design.md) preserve why global
+call-graph LCAs were too weak and the proposed next experiment with polymorphic
+allocation signatures. These are design notes, not implemented analysis.
+
 Every class initializer (`<clinit>`) returns an `i64` status, including implicit
 returns of its final expression. Simple ignores the result of internal class
 initialization calls; the host exit boundary supplies any required truncation.

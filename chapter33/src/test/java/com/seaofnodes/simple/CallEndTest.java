@@ -170,6 +170,49 @@ public class CallEndTest {
         assertEquals("compute must not link Returns",1,end.nIns());
     }
 
+    // Check the transfer, not just TypeMem's lattice: generic TOP and a high
+    // memory with finite guarantees must use the same composition as low memory.
+    @Test public void testInitializationCompositionMonotonicity() {
+        new CodeGen("return 0;").parse();
+        TypeFunPtr sig = TypeFunPtr.make1((byte)2,true,TypeFunPtr.TEMPTY,TypeInteger.I32,100);
+        FunNode fun = new FunNode(null,sig,"f",null);
+        Node ctrl = ConstantNode.raw(Type.CONTROL);
+        Node before = ConstantNode.raw(TypeMem.START);
+        ReturnNode ret = new ReturnNode(ctrl,ConstantNode.raw(TypeMem.START),
+            ConstantNode.raw(TypeInteger.ZERO),null,fun);
+        CallNode call = new CallNode(null,ctrl,before,ConstantNode.raw(sig));
+        call._type = Type.CONTROL;
+        CallEndNode end = new CallEndNode(call,TypeRPC.BOT);
+        end.addDef(ret);
+        Type[] inputs = { Type.TOP, TypeMem.TOP, TypeMem.TOP.withInits(TypeSet.of(2)),
+            TypeMem.START.initialized(2).initialized(3), TypeMem.START.initialized(2),
+            TypeMem.START.initialized(3), TypeMem.START, TypeMem.BOT, Type.BOTTOM };
+        TypeMem[] returns = { TypeMem.TOP, TypeMem.TOP.withInits(TypeSet.of(3)),
+            TypeMem.START.initialized(3), TypeMem.START, TypeMem.BOT };
+        TypeTuple[][] outputs = new TypeTuple[inputs.length][returns.length];
+        for( int i = 0; i<inputs.length; i++ ) {
+            before._type = inputs[i];
+            for( int j = 0; j<returns.length; j++ ) {
+                ret._type = TypeTuple.make(Type.CONTROL,returns[j],TypeInteger.ZERO);
+                TypeTuple result = outputs[i][j] = (TypeTuple)end.compute();
+                assertSame(Type.CONTROL,result.ctl());
+                assertSame(TypeInteger.ZERO,result.ret());
+                assertSame("Only initialization guarantees may change",
+                    returns[j].withInits(TypeSet.EMPTY),result.mem().withInits(TypeSet.EMPTY));
+            }
+        }
+        for( int i = 0; i<inputs.length; i++ )
+            for( int j = 0; j<returns.length; j++ )
+                for( int k = 0; k<inputs.length; k++ )
+                    for( int l = 0; l<returns.length; l++ )
+                        if( inputs[i].isa(inputs[k]) && returns[j].isa(returns[l]) )
+                            assertTrue("before "+inputs[i]+" -> "+inputs[k]+", return "+returns[j]+" -> "+returns[l],
+                                outputs[i][j].isa(outputs[k][l]));
+        assertTrue(outputs[4][2].mem()._inits.contains(2));
+        assertTrue(outputs[4][2].mem()._inits.contains(3));
+        assertFalse(outputs[4][2].mem()._inits.contains(4));
+    }
+
     @Test public void testExternalTargets() {
         CodeGen code = new CodeGen("return 0;").parse();
         code.externFunc(100,"first");

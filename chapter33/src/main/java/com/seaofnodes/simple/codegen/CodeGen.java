@@ -251,7 +251,10 @@ public class CodeGen {
     }
 
     // Verbose printing during compilation
+    public static final int DUMP_CALL_GRAPH = 1<<29;
     private void dump(int dump) {
+        if( _phase==Phase.Allocation && (dump & DUMP_CALL_GRAPH)!=0 )
+            System.err.print(_allocation.callGraph());
         int p2 = _phase.ordinal();
         if( (dump & (1<<p2)) == 0 ) return;
         if( (dump & (1<<30)) != 0 )

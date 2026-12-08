@@ -99,9 +99,14 @@ public class TypeMem extends Type {
         return inits==_inits ? this : make(_alias,_t,_one,_clz,_final,_escFs,_escAs,inits);
     }
     public TypeMem initialized(int alias) { return withInits(_inits.with(alias)); }
-    // Sequential composition: calls cannot clear an established $init flag.
-    // This only combines initialization guarantees, not memory contents.
+
+    // Used by CallEnd to lift the $init flags; these are monotonic one-shot
+    // booleans.  A partiular Call might call several functions, with the flag
+    // set on some and not others.  The end result is then the merge which can
+    // clear a flag; the CallEnd knows, on this specific call path, the flag
+    // remains set.
     public TypeMem after(TypeMem before) { return withInits(_inits.meet(before._inits)); }
+
     // Widen numeric fields at cyclic memory merges just as scalar Phis do.
     public TypeMem widen() {
         if( !_one || !(_t instanceof TypeStruct ts) ) return this;

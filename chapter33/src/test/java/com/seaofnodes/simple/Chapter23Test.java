@@ -283,7 +283,7 @@ return _s.peek('q');
         assertEquals("return Phi(Region,0,1);", code.link(code.compunit()).ret().toString());
         assertEquals("1", Eval2.eval(code, 0));
         // Includes the entry and retained public skip/peek bodies.
-        testCPU(src,"x86_64_v2", "win64",63,null);
+        testCPU(src,"x86_64_v2", "win64",54,null);
         TestC.runSF(src.replace("return _s.peek('q');","return _s.peek('q') != 1;"),"frefFields","",-1);
     };
 

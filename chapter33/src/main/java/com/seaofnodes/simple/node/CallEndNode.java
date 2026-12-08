@@ -75,49 +75,45 @@ public class CallEndNode extends CFGNode implements MultiNode {
 
     @Override
     public Type compute() {
-        Type result=computeState();
-        if( result instanceof TypeTuple state && in(0) instanceof CallNode call &&
-            addDep(call.mem())._type instanceof TypeMem before ) {
-            TypeMem mem=state.mem();
-            return state.makeFrom(1,mem.isHigh() || before.isHigh() ? TypeMem.TOP : mem.after(before));
-        }
-        return result;
-    }
-
-    private Type computeState() {
         // Something is dead or busted, early exit with high/dead result
         if( !(in(0) instanceof CallNode call) || call._type != Type.CONTROL )
             return TypeTuple.STATE.dual();
+
         // The function pointer carries a result type even without a body.
         Type ftype = addDep(call.fptr())._type;
+
         // Something is dead or busted, early exit with high/dead result
         if( !(ftype instanceof TypeFunPtr tfp) )
             return ftype.isHigh() ? TypeTuple.STATE.dual() : TypeTuple.STATE;
-        // Mid-fold, just take the inlined callee's return.
-        if( _folding ) return in(1)._type;
-        TypeTuple intrinsic=Intrinsic.compute(call,this);
+
+        // Need to preserve caller facts mid-fold too.
+        if( _folding ) return preserveInits(call,(TypeTuple)in(1)._type);
+
+        // Pure intrinsics return the caller's memory unchanged.
+        TypeTuple intrinsic = Intrinsic.compute(call,this);
         if( intrinsic!=null ) return intrinsic;
 
-        // The outside continuation reads Start directly: Call can remain
-        // CONTROL while its possible returned identities change.
+        // Got an infinite fidx choice; use the Start's external function set
+        // directly.  This mimics calling every possible function, while mixing
+        // every possible escape into every possible result.
         if( !tfp.fidxs().isFinite() ) {
             TypeMem outside = CodeGen.CODE._start.outside(this).escapes(call.exposed(this));
             TypeTuple state = TypeTuple.make(Type.CONTROL,outside,outside.outside(tfp.ret()));
             for( int i = 1; i<nIns(); i++ )
                 state = (TypeTuple)state.meet(in(i)._type);
-            return state;
+            return preserveInits(call,state);
         }
 
-        // Check for making a "C" call
+        // Check for making an extern "C" call
         int externs = 0;
         for( int fidx = tfp.fidxs().next(0); fidx >= 0; fidx = tfp.fidxs().next(fidx) )
             if( CodeGen.CODE.externFunc(fidx)!=null ) externs++;
         if( externs!=0 ) {
-            // C calls have no Return edges. Simple calls have an extra self
+            // C calls have no Return edges.  Simple calls have an extra self
             // argument, so the two cannot be targets of the same valid call.
-            assert externs==tfp.nfcns();
+            assert externs==tfp.nfcns(); // Assert all-or-none call targets are extern
             TypeMem outside = CodeGen.CODE._start.outside(this).escapes(call.exposed(this));
-            return TypeTuple.make(Type.CONTROL,outside,outside.outside(tfp.ret()));
+            return preserveInits(call,TypeTuple.make(Type.CONTROL,outside,outside.outside(tfp.ret())));
         }
 
         // An unlinked target may have effects, so early conservative return.
@@ -128,20 +124,35 @@ public class CallEndNode extends CFGNode implements MultiNode {
         // Return edges are linked. Retain the memory bound already established
         // for the broader target set; missing edges do not invalidate it.
         if( nIns()-1 < tfp.nfcns() )
-            return TypeTuple.make(Type.CONTROL,_type instanceof TypeTuple old ? old.mem() : TypeMem.BOT,tfp.ret());
+            return preserveInits(call,TypeTuple.make(Type.CONTROL,_type instanceof TypeTuple old ? old.mem() : TypeMem.BOT,tfp.ret()));
 
         // Start at a high tuple (matching Returns' tuple)
         TypeTuple state = TypeTuple.STATE.dual();
         // Meet over all Returns
-        for( int i=1; i<nIns(); i++ )
+        for( int i = 1; i<nIns(); i++ )
             state = (TypeTuple)state.meet(in(i)._type);
+
         // Keep a live continuation even before any callee exit is reachable.
         // Otherwise, a transient no-return result can tear down the caller
         // and lose class-init dependencies before SCCP finds those exits.
         if( state.ctl()==Type.XCONTROL )
             return TypeTuple.make(Type.CONTROL,TypeMem.TOP,Type.TOP);
-        // Final JOIN over the signature guarentee and meet-over-returns
-        return state.makeFrom(2,state.ret().join(tfp.ret()));
+
+        // Final JOIN over the signature guarentee and meet-over-returns;
+        // preserve $init flags.
+        return preserveInits(call,state.makeFrom(2,state.ret().join(tfp.ret())));
+    }
+
+    // Outside effects and shared callees can forget facts specific to this
+    // caller - some of the target fcns might have some $inits cleared, and the
+    // end result ends up clearing some $init flags.  Keep the known set ones
+    // set.  Restore only _inits, leaving the returned memory otherwise intact.
+    private TypeTuple preserveInits(CallNode call, TypeTuple state) {
+        Type t = addDep(call.mem())._type;
+        // Generic TOP has vacuously FULL guarantees; it must participate in
+        // the same transfer as TypeMem throughout optimistic propagation.
+        TypeMem before = t instanceof TypeMem mem ? mem : t.isHigh() ? TypeMem.TOP : TypeMem.BOT;
+        return state.makeFrom(1,state.mem().after(before));
     }
 
     @Override
