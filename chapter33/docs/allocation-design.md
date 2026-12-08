@@ -88,8 +88,8 @@ For scan.match, a symbolic self is used during the invocation, including by
 scan.skip. Instantiating that signature with a local scanner must not connect it
 to unrelated callers' self values. A returned reference follows the caller's
 result uses; a retained reference follows its holder; publication remains an
-explicit outward constraint. No code or allocation-signature implementation has
-been added at this checkpoint.
+explicit outward constraint. The standalone type-variable core below is now
+available for experiments; inference of allocation signatures is not implemented.
 
 Replacement is a specific ordered pattern, often within one basic block:
 
@@ -131,6 +131,50 @@ bag that permits unification; multiple matches are ambiguous, no match is a
 unification failure. Keep this available as a possible structural-pattern tool;
 it is not required for the first experiment or automatically the policy for
 ranking multiple valid allocation strategies.
+
+## Standalone structural core
+
+The `com.seaofnodes.simple.tvar` package distills AA's TV3 implementation into
+six classes. It is not called by Allocation and has no Node/CodeGen dependency.
+
+- `TVar` supplies representative lookup, destructive structural unification,
+  memoized fresh copying, and printing that displays cycles and shared terms.
+  Matching constructors are linked before descending into their saved children,
+  so recursive pairs terminate without global visited tables.
+- `TVLeaf` supplies unconstrained variables and constrained row variables.
+- `TVBase` holds finite NewNode provenance sets using immutable TypeSets. Copies
+  share the set payload, not the mutable variable. Two symbolic objects can have
+  identical site sets without being the same variable.
+- `TVPtr` and `TVLambda` provide pointer and input/output constructors. The latter
+  can take rows of facts as input and output; no runtime calling convention is
+  built into it.
+- `TVStruct` provides rows with sorted, interned labels and a shared remainder
+  edge named `<rho>`. That spelling is reserved and cannot be an ordinary source
+  field name; a field called `rho` remains valid. The `rho()` accessor follows
+  the remainder, which can be unresolved or bound to another row. Null closes
+  the row. Closed rows match exactly, unlike AA's closed-struct intersection.
+
+`P.buf` and `Q.buf` are distinct opaque labels. There is no automatic parsing,
+alpha-renaming, or owner-alias resolution based on their spelling. A future
+allocation-signature builder must map owners/fields into a common label scheme
+before matching signatures, or replace these labels with structural owner/field
+keys. Merely spelling a qualified name does not prove that P and Q are distinct.
+
+Freshening uses one identity map across the whole graph, entering each copy
+before visiting children. Repeated variables stay shared within the copy;
+separate calls get independent instances. Optional non-generic roots and their
+reachable subgraphs retain their identity. A completed signature is assumed:
+later refinements are not propagated into earlier instances. There is no fused
+fresh-unify, delayed dependency machinery, widening, nil inference, or overload
+resolution in this core. Unification errors abort the attempted inference;
+there is no rollback for speculative overload trials.
+
+Row variables remember excluded prefix labels, so later bindings cannot add a
+duplicate field or a non-row term. Recursive field values are allowed; cyclic
+rho spines are rejected. These are structural row constraints, not proofs of
+heap disjointness, ownership, replacement, or safe drop. `TVarTest` exercises
+cycles, fresh sharing, independent instantiation, non-generic references,
+site-set union, and the shared-rho input/output pattern with an unchanged fact.
 
 ## References
 

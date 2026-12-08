@@ -48,6 +48,9 @@ The first lifetime/strategy prototype has been removed. The
 [allocation design notes](docs/allocation-design.md) preserve why global
 call-graph LCAs were too weak and the proposed next experiment with polymorphic
 allocation signatures. These are design notes, not implemented analysis.
+The standalone `tvar` package now supplies structural unification and fresh
+copies for that experiment, including rows with a reserved `<rho>` remainder.
+It is covered by `TVarTest` and is not yet connected to Allocation.
 
 Every class initializer (`<clinit>`) returns an `i64` status, including implicit
 returns of its final expression. Simple ignores the result of internal class

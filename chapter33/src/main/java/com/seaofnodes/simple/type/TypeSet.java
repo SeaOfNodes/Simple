@@ -173,25 +173,6 @@ public final class TypeSet {
         return intern(defaults,bits);
     }
 
-    public String str(int[] external) { return str(new SB(),external).toString(); }
-    public SB str(SB sb, int[] external) {
-        sb.p("[ ");
-        int limit = Math.max(32,_bits.length<<5), low = -1;
-        for( int i=1; i<=limit; i++ ) {
-            if( i<limit && contains(i,external(external,i)) ) {
-                if( low<0 ) low=i;
-            } else if( low>=0 ) {
-                sb.p(low);
-                if( i-1>low ) sb.p(i-1==low+1 ? ',' : '-').p(i-1);
-                sb.p(',');
-                low=-1;
-            }
-        }
-        sb.unchar();
-        if( !isFinite() ) sb.p(localDefault()==externalDefault() ? ",..." : externalDefault() ? ",external..." : ",local...");
-        return sb.p("]");
-    }
-
     // Default membership for a word given its external-identity mask.
     private int baseline(int external) {
         return (localDefault() ? ~external : 0) | (externalDefault() ? external : 0);
@@ -233,8 +214,6 @@ public final class TypeSet {
     public TypeSet join(TypeSet that) { uniform(); that.uniform(); return join(that,NO_EXTERNAL); }
     public boolean isa(TypeSet that) { return meet(that)==that; }
     public int nextKnown(int after, int limit) { uniform(); return nextKnown(after,limit,NO_EXTERNAL); }
-    public String str() { uniform(); return str(NO_EXTERNAL); }
-    public SB str(SB sb) { uniform(); return str(sb,NO_EXTERNAL); }
 
     public TypeSet dual() { return _dual; }
 
@@ -309,14 +288,37 @@ public final class TypeSet {
             _defaults==that._defaults && _len==that._len && Arrays.equals(_bits,0,_len,that._bits,0,_len);
     }
 
-    @Override public String toString() {
-        StringBuilder sb = new StringBuilder("{local=").append(localDefault() ? 1 : 0)
-            .append(", external=").append(externalDefault() ? 1 : 0).append("; xor:");
-        for( int word=0; word<_bits.length; word++ )
-            for( int bits=_bits[word]; bits!=0; bits &= bits-1 ) {
-                int id = (word<<5)+Integer.numberOfTrailingZeros(bits);
-                sb.append(' ').append(id);
+    @Override public String toString() { return str(); }
+
+    public String str() { return str(new SB()).toString(); }
+    public SB str(SB sb) { return str(sb,null); }
+    public String str(int[] external) { return str(new SB(),external).toString(); }
+    public SB str(SB sb, int[] external) {
+        // Without an ownership mask, differing defaults cannot be interpreted
+        // as a member list. Print the defaults and their finite XOR exceptions.
+        if( external==null && localDefault()!=externalDefault() ) {
+            sb.p("{local=").p(localDefault() ? 1 : 0)
+                .p(", external=").p(externalDefault() ? 1 : 0).p("; xor:");
+            for( int word = 0; word<_bits.length; word++ )
+                for( int bits = _bits[word]; bits!=0; bits &= bits-1 )
+                    sb.p(' ').p((word<<5)+Integer.numberOfTrailingZeros(bits));
+            return sb.p('}');
+        }
+        if( external==null ) external = NO_EXTERNAL;
+        sb.p("[ ");
+        int limit = Math.max(32,_bits.length<<5), low = -1;
+        for( int i=1; i<=limit; i++ ) {
+            if( i<limit && contains(i,external(external,i)) ) {
+                if( low<0 ) low=i;
+            } else if( low>=0 ) {
+                sb.p(low);
+                if( i-1>low ) sb.p(i-1==low+1 ? ',' : '-').p(i-1);
+                sb.p(',');
+                low=-1;
             }
-        return sb.append('}').toString();
+        }
+        sb.unchar();
+        if( !isFinite() ) sb.p(localDefault()==externalDefault() ? ",..." : externalDefault() ? ",external..." : ",local...");
+        return sb.p("]");
     }
 }

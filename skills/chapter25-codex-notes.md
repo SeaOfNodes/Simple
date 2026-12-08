@@ -118,6 +118,12 @@ relational operators. Write assignments with spaces around the equals sign,
 including declarations and loop clauses: `var loop = n._ltree;`.
 Prefer the project's `SB` over `StringBuilder` for Java text construction;
 use its `p`, `pobj`, and indentation helpers in printers.
+Do not use `Objects.requireNonNull` for routine null checks. Cliff prefers the
+ordinary NPE at use over repeated defensive-check noise; do not replace these
+calls with equivalent boilerplate checks.
+Prefer concrete collection types such as `HashSet` over interfaces such as
+`Set` when there is only one implementation in use. Interfaces must provide a
+concrete benefit rather than being the default declaration style.
 Preserve deliberate column alignment above other spacing
 rules. Align parallel statements into columns so their similarities and
 differences stand out (Cliff's 2-D or rectangular coding). For example, pad

@@ -11,6 +11,17 @@ import static org.junit.Assert.*;
 public class TypeSetTest {
     @Before public void resetTypes() { Type.reset(); }
 
+    @Test public void testPrintingWithoutOwnershipMask() {
+        assertEquals("[]",TypeSet.EMPTY.toString());
+        assertEquals("[ 1-3,7]",TypeSet.of(1,2,3,7).toString());
+        TypeSet mixed = TypeSet.make(false,true,0,31,65);
+        assertEquals("{local=0, external=1; xor: 0 31 65}",mixed.toString());
+        assertEquals("{local=1, external=0; xor: 0 31 65}",mixed.dual().str());
+        // With a mask, interpret the exceptions: external 31 is excluded,
+        // local 65 is included, and external 1 is included by its default.
+        assertEquals("[ 1,65,external...]",mixed.str(new int[]{(1<<31)|2}));
+    }
+
     @Test public void testPackedSetsAndUniformOperations() {
         int[] ids = {0,1,30,31,32,63,64,95,127,1023};
         TypeSet finite = TypeSet.of(ids);
