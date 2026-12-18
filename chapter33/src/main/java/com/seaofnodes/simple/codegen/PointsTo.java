@@ -168,6 +168,15 @@ public final class PointsTo {
             return _sites.contains(site);
         }
 
+        // Sites, as a TypeSet
+        public TypeSet sites() {
+            TypeSet ts = TypeSet.EMPTY;
+            for( Site site : _sites )
+                ts = ts.with(site._node._nid,false);
+            return ts;
+        }
+
+
         @Override public String toString() { return str(new SB(),null).toString(); }
         public SB str( SB sb, Node n ) {
             if( n != null ) {

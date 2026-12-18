@@ -67,6 +67,7 @@ public class StoreNode extends MemOpNode {
         return cast.in(1);
     }
     public Node val() { return in(4); }
+    public boolean isInit() { return _init; }
     public int storeSize() { assert _size==1 || _size==2 || _size==4 || _size==8; return _size; }
     public int log_size() { return Integer.numberOfTrailingZeros(storeSize()); };
 

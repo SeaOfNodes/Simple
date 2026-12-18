@@ -2,6 +2,7 @@ package com.seaofnodes.simple.tvar;
 
 import com.seaofnodes.simple.type.TypeSet;
 import com.seaofnodes.simple.util.SB;
+import com.seaofnodes.simple.util.Utils;
 
 /** Finite allocation-sites; unify unions the sets.  IDs can be NewNode IDs;
  *  with no dependency on Nodes or CodeGen.  Equal site sets do not imply equal
@@ -23,7 +24,12 @@ public final class TVBase extends TVar {
         ((TVBase)union(other))._sites = sites;
     }
 
-    @Override void print(SB out, Printer printer) {
-        printer.sites(_sites,out.p("sites"));
+    @Override void _freshUnifyImpl( TVar that ) {
+        throw Utils.TODO();
+    }
+
+    @Override SB print(SB sb, Printer printer) {
+        printer.sites(_sites,sb.p("sites"));
+        return sb;
     }
 }

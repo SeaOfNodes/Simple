@@ -1,0 +1,186 @@
+Allocation / hand-over-hand investigation handoff
+Updated 2026-12-08
+
+CURRENT REQUEST AND STATE
+
+Cliff committed the signature/fixed-stack work and FileIO fix, then asked to
+look at hand-over-hand cases. The investigation is complete; no production
+implementation of replacement signatures or buddy selection was made. His
+latest request is to save this handoff. Do not infer authorization to commit.
+
+HEAD when saving: 3fa171cd, "2nd pass tvars; spot trivial case".
+Working directory: C:/Users/cliffc/Desktop/Simple/chapter33.
+Read ../skills/chapter25-codex-notes.md for project conventions, and
+docs/allocation-design.md for the design and reasons previous attempts failed.
+
+IMPORTANT USER EDIT SINCE THE INVESTIGATION
+
+git status now shows a user modification to src/main/smp/sys/time/Timers.smp.
+Cliff has replaced _add's recursive retry with an outer while(true) loop,
+scanning until a slot exists and growing/retrying otherwise. Preserve it.
+The preceding investigation and build dumps used the OLD recursive version.
+The last response's statement that Timers still needs a recursion rewrite is
+therefore obsolete. This new loop version has NOT been tested by the agent.
+Expect IDs, loop placement, and incomplete-signature counts to change.
+
+IMPLEMENTED CHECKPOINT
+
+Allocation computes PointsTo in normal compilation. Additional diagnostic
+analyses run on demand: Allocation.signatures() and Allocation.choices().
+No allocation strategy changes runtime storage, inserts deletion, or rejects
+programs yet. Existing allocation remains in use.
+
+AllocationSignatures walks callees before callers, freshens TVLambda terms at
+each call, and uses symbolic formals rather than merged PointsTo parameters.
+TVPtr holds allocation provenance plus an owner-specific field row. Field
+aliases distinguish names; dumps use readable class.field names. Shared terms
+print as Vn, NewNode provenance as New#n, empty symbolic pointers as _.
+Current field loads/stores are equality constraints with weak updates.
+Recursive/native/unloaded effects generally mark summaries incomplete;
+Intrinsic.exitsProcess recognizes libc _exit and adds no lifetime constraint.
+
+AllocationChoices currently selects only fixed-size allocations outside loops,
+confined to their allocating function, with complete signatures. Reachability
+from inputs/statics, return, and retained roots prevents this choice. Traverse
+outward: a scanner borrowing an input string does not thereby escape. Variable
+identity, not equal allocation-site provenance, distinguishes fresh instances.
+Every PointsTo NewNode gets a report, with all unmatched reasons.
+
+The source scanner in aryi64.parseAryI64 is selected for its own function frame
+(25 object bytes before slot alignment). Caller-frame placement, loop frames,
+replacement/drop, buddy allocation and growing-tip selection remain deferred.
+
+REPLACEMENT INVESTIGATION
+
+Seven source allocation sites in five helpers are straightforward candidates:
+  sys.aryu8._grow       buf           allocate, copy, replace
+  sys.aryi64._grow      buf           allocate, copy, replace
+  sys.adt.bitset._grow  _bits         allocate, copy, replace
+  sys.draw.Canvas.resize pixels      allocate, replace; discard old contents
+  sys.time.Timers._add  _ids, _due_ms, _period_ms
+                                    allocate three, copy, replace three
+
+These are replacement candidates, NOT proven safe recycling choices. The
+source scan covered sys and examples; an IR probe compiled sys, Breakout, and
+TicTacToe and printed direct new-array field stores, including initializers.
+Constructor/initialization stores must not be mislabeled as replacements.
+Do not require doubling or copying; Canvas's discard-old case is legitimate.
+
+The key representation issue is AllocationSignatures.constrain, approximately
+lines 163-164: a stored pointer unifies with the same field variable used by
+loads. Incoming A and newly allocated B collapse to the same representative.
+The probe confirmed this for all seven candidates. Even ary.copy's source
+and destination print as the same V2 inside aryu8._grow. This is conservative
+for flow-insensitive constraints but cannot establish replacement/drop.
+
+REAL BORROW COUNTEREXAMPLE (COMPILED AND EVALUATED)
+
+  val b = new sys.aryu8();
+  b.add('a');
+  b.addAry(b.buf);
+
+Initial capacity is one, so self-append grows. addAry receives xs=old buffer,
+calls _grow(n), then calls ary.copy(buf,len,xs,0,n). _grow replaces self.buf,
+but xs still needs the OLD array for the second copy. Deleting it at _grow's
+store would break the program. The temporary probe verified len==2 and both
+bytes=='a', returning 0 in Eval2. appendSelf_noInline keeps a useful caller.
+
+Replacement removes one field reference. Reclamation must wait for all other
+references/borrows that require the old object. The borrow can cross the helper
+return and end in its caller. Also, aryi64's constructor accepts an externally
+supplied initial array; that array may still belong to the caller. Public
+methods/fields alone are not proof either of ownership or of actual retention.
+
+PROPOSED NEXT SMALL STEP (DESIGN PROPOSAL, NOT IMPLEMENTED)
+
+Start with aryu8._grow and preserve ordered replacement in its signature:
+
+  input:  { P.buf -> A | rho }
+  growth path:
+      allocate B at New#n
+      use A and B for copying
+      replace(P.buf, A -> B)
+  output: { P.buf -> B | rho }
+
+The no-growth path preserves P.buf -> A. Keep the conditional paths explicit;
+do not turn a conditional replacement/drop into an unconditional one. A and B
+must remain distinct during inference and freshening even if repeated dynamic
+allocations share the same NewNode provenance. Input/output field state must
+not simply share the current weakly unified field variable.
+
+Compose caller facts without discarding surviving references: in self-append,
+xs -> A survives the replacement and feeds the subsequent copy. Infer drop(A)
+only once those references no longer require it. Preserve aliasing relationships
+when freshening the whole function term. An unchanged rho is not a disjointness
+proof; an alias to the updated owner or old buffer needs correct treatment.
+
+The suggested review checkpoint is correct replacement + borrow printouts,
+including self-append, before selecting buddy allocation. No production TVar
+extensions, new inference pass, or signature rewrite have been made for this.
+Cliff prefers small steps, clear theory, and review over a large special-case
+framework. Do not revive the abandoned global call-graph LCA heuristic.
+
+INVESTIGATION ARTIFACTS (IGNORED build/, MAY DISAPPEAR ON CLEAN)
+
+build/ReplacementProbe.java
+  Direct new-array field-store inventory with matching field loads and whether
+  load/replacement have the same signature representative. Includes initial
+  stores; this is a diagnostic, not a matcher/proof. Loads can lack cfg0(), so
+  function membership uses sig._values, not PointsTo.function(load).
+build/sys-replacements.txt
+  Updated probe output with old/new equality results.
+build/Breakout-replacements.txt, build/TicTacToe-replacements.txt
+  Earlier output before adding the improved load-membership check.
+build/replacement-probe.log
+build/SelfAppendProbe.java
+build/self-append.log                  "Self append result: 0"
+build/self-append-signatures.txt       Shows old/new collapse and caller copy.
+
+Probe commands (PowerShell classpath separator is semicolon):
+  javac -cp build/classes/main -d build/classes/test build/ReplacementProbe.java
+  java -ea -XX:ActiveProcessorCount=2 -cp 'build/classes/main;build/classes/test' ReplacementProbe sys Breakout TicTacToe
+  javac -cp 'build/classes/main;build/classes/test' -d build/classes/test build/SelfAppendProbe.java
+  java -ea -XX:ActiveProcessorCount=2 -cp 'build/classes/main;build/classes/test' SelfAppendProbe
+
+PRIOR VALIDATION AND FILEIO FIX (NOW COMMITTED)
+
+Full suite passed 941 tests before the new user Timers edit:
+  make -j8 --output-sync=target tests
+  log: build/fileio-fix-full-tests.log
+No full suite rerun for the read-only hand-over-hand investigation.
+
+FileIO failed during IterPostOpto with "Peep fired and not on worklist,
+LoadNode#12043 -> 128", before signatures/choices ran. A late class pre-init
+proof let a Load look through CLInit, but the proof dependency belonged only
+to CLInit. Fix: CLInitNode.bypass(Node dep) registers the querying consumer on
+pre-init metadata and observed inputs/rewiring; Load.find calls bypass(this).
+No worklist-order hack. Regression: StreamIOTest.testFileIOFromSource.
+
+build/AllocationChoicesSweep.java and build/allocation-choices/summary.tsv,
+summary.txt, and per-program .txt files contain the completed source sweep.
+All sys + ten examples compiled. Prior counts (before Timers loop rewrite):
+  sys/A_helloWorld/BubbleSort 12 fixed of 70
+  Breakout                  12 of 78
+  Capitalize/Graphics       12 of 71
+  Clock                     12 of 76
+  Dijkstra                  14 of 75
+  FileIO                    12 of 74
+  TicTacToe                 12 of 79
+  TicTacToeGraphical        12 of 72
+Counts include loaded library bodies in each compilation, not globally unique
+source sites. Twelve common matches include the scanner, integer formatting
+scratch, and temporary text builders/seed buffers. Dijkstra adds a local bitset
+and its initial backing array. Native-effect precision remains coarse.
+
+WORKING CONVENTIONS
+
+Use existing Make/JUnit harness, no Python. Keep full lattice checks and
+-XX:ActiveProcessorCount=2; normal full run is make -j8 tests.
+Use util.WorkList<Node> for IR walks, identity maps for Node keys (GVN hashing
+is mutable). Prefer concrete collections, SB over StringBuilder, spaces around
+assignments, aligned parallel lines, parentheses around mixed &&/||. Do not
+add Objects.requireNonNull. New text files use LF.
+Production must not do expensive walks solely to serve tests. On-demand dumps
+and test-side verification may pay for their own work. Keep user edits intact.
+No subagents without explicit user/applicable instruction authorization.
+This file is a temporary local handoff, not a long-term chapter design document.

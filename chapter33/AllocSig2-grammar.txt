@@ -1,0 +1,281 @@
+Proposed allocation type / memory-effect grammar
+2026-12-13 -- design proposal, not implemented
+
+The outer nesting in AllocSig2 is a good starting point. TVLambda has exactly
+two children. Both are tuples, with fixed meanings for their leading slots.
+The missing distinction is between pointer provenance and memory contents.
+
+An alias -> Base_sites map can summarize a whole field category. It cannot
+preserve which owner holds which pointer. P.buf and Q.buf share an alias;
+P.buf can contain A while Q.buf contains B. Memory must retain that relation.
+If Base_sites describes owners, the stored values are missing. If it describes
+stored values, their owners are missing.
+
+1. OUTER GRAMMAR AND KNOWN CONTAINER SHAPES
+
+Notation:
+  '-' is a deliberately untracked slot, normally Java null.
+  alpha is an unresolved TVLeaf of the indicated semantic kind.
+  S is allocation-site provenance, represented by TypeSet.
+  a is a field alias; spelling is diagnostic, alias identity is semantic.
+  rho is the remainder of a memory alias row.
+
+  Function  ::= TVLambda(Incoming, Outgoing)
+  Incoming  ::= TVTuple(-, Memory, Arg0, ..., ArgN)
+  Outgoing  ::= TVTuple(-, Memory, Result)
+
+  Arg       ::= - | Pointer | Function | Memory
+  Result    ::= - | Pointer | Function | Memory
+
+  Pointer   ::= alpha_p | TVPtr(Base)
+  Base      ::= alpha_b | TVBase(S)
+
+Memory in an argument/result is for the existing hidden constructor protocol,
+not a proposal for source-level memory values. The function pointer at the end
+of CallNode's inputs is not another Incoming tuple slot. Hidden self is the
+first ordinary argument, at tuple index 2, matching ParmNode indices.
+
+Function values need only be represented here when tracking them; known call
+targets already come from Opto. A function-valued argument is not automatically
+a universally quantified scheme just because its shape is TVLambda.
+
+The Pointer/Base split above shows the semantic nesting explicitly. The current
+TVPtr can instead retain S as its payload. Choose one representation; do not
+store the same provenance twice. The proposed change is that a pointer does
+not own a timeless mutable record of its field VALUES. Those live in Memory.
+
+Separate symbolic pointers can carry identical S without denoting the same
+dynamic object. Fresh allocation instances retain the NewNode site but get
+fresh symbolic identity. Conversely, equal-looking provenance does not prove
+two owners disjoint. Ordinary may-set union must not become a must-alias proof.
+
+'-' is not an unknown pointer or unknown memory. Use a leaf for an unresolved
+tracked component. Scalar computations can be omitted, but loading/storing a
+scalar still USES its owner pointer; omission of the result is not omission of
+that lifetime constraint.
+
+Producer shapes:
+
+  FunNode             Incoming
+  FunPtrNode          Function
+  CallNode            fresh Function instance with actual Incoming
+  Return/CallEnd      Outgoing
+  NewNode             TVTuple(Pointer, PrivateMemory) -- exactly TWO slots
+  Proj(k,producer)    producer's tuple child k
+
+The private constructor helper's Outgoing slot 2 is Memory. This is why all
+memory-typed projections cannot select slot 1, nor can Return discard slot 2
+merely because it is not pointer-typed.
+
+2. MEMORY GRAMMAR
+
+At the semantic level:
+
+  Memory   ::= alpha_m | TVMemory { a0: Slice0, ..., an: Slicen | rho }
+  Slice    ::= an owner-sensitive mapping from Pointer to CellValue
+  CellValue ::= - | Pointer | Function
+
+In other words:
+
+  TVLambda
+    Incoming: TVTuple
+      slot 1: TVMemory
+        alias a: Slice
+          owner P -> stored value A
+          owner Q -> stored value B
+    Outgoing: TVTuple
+      slot 1: TVMemory
+      slot 2: Result
+
+The alias layer is an ordinary labeled row. The owner layer is NOT an ordinary
+string-keyed record. P and Q are symbolic pointers, can later alias, and must
+freshen along with the function arguments. Do not turn their current variable
+numbers or provenance sets into permanent field-name strings or HashMap keys.
+
+A concrete way to retain this mapping without immediately implementing a
+general symbolic-map unifier is a persistent owner override:
+
+  Slice ::= sigma
+          | EmptySlice
+          | TVBind(Slice, Pointer, CellValue)
+          | Choice(c, Slice0, Slice1, ...)
+
+TVBind has three children: prior/default slice, owner, stored value. It means
+the given owner has this value, and other owners retain their prior values.
+It does NOT equate those three children. sigma is an unresolved slice.
+EmptySlice means no bindings, not arbitrary unknown memory.
+
+This is a candidate representation, not a demand for new Java classes for
+every production. A tuple can initially implement the three-child container,
+provided its semantic role is explicit. Binding can carry ordinary/loan mode
+as metadata when representing MemJoin's partial-construction views.
+
+Important distinction: the default child of TVBind may itself contain an older
+binding for the SAME owner; the newest binding overrides it. It is therefore
+not a disjoint row remainder. At the outer alias row, rho really is the
+remainder after removing the named aliases.
+
+This representation retains memory history. Those syntax edges are NOT all
+live heap references. The old AllocationChoices traversal of every TVar child
+cannot be used unchanged to decide which buffers remain reachable. A lifetime
+query must interpret the memory operations at the queried state.
+
+3. READ/WRITE CONSTRAINTS: WHERE ORDINARY UNIFICATION IS NOT ENOUGH
+
+Selecting an alias from Memory produces a Slice. Selecting an owner from that
+slice produces the stored pointer, function, or untracked scalar component.
+
+  Load(M,P,a):
+      V = select(slice(M,a),P)
+      record use(P), even when V is scalar/untracked
+
+  Store(M,P,a,B):
+      M  = { a:S0 | rho }
+      M' = { a:TVBind(S0,P,B) | rho }
+      record use(P)
+
+The input/output share rho, not the changed alias slice. B does not unify with
+the overwritten value A. A can remain reachable through another pointer.
+
+Read-over-write rules:
+
+  select(bind(S,P,B),P) = B              when the owner is known identical
+  select(bind(S,P,B),Q) = select(S,Q)    when owners are proven distinct
+
+If the relationship is unknown, retain a select constraint or conservative
+alternatives. Do not equate P and Q merely to match a binding. A representative
+made equal by a may-alias merge is not sufficient evidence of dynamic identity.
+
+These are memory constraints in addition to structural unification. Different
+memory expressions may describe the same relevant contents; constructor-by-
+constructor H-M unification does not itself implement memory lookup/update.
+This is the main design cost hidden by the simpler alias -> Base_sites map.
+
+Example:
+
+  M0 = { buf: bind(bind(sigma,P,A),Q,C) | rho }    (P and Q proven distinct)
+  old = select(M0.buf,P)                         // A
+  M1 = { buf: bind(M0.buf,P,B) | rho }
+  now = select(M1.buf,P)                         // B
+  other = select(M1.buf,Q)                       // C
+
+For a first implementation, it is reasonable to leave uncertain selects and
+loop choices unresolved and report the missing proof. Do not compensate by
+silently equating before/after objects.
+
+4. MEMJOIN AND PRIVATE MEMORY
+
+Private memory has the same semantic shape, restricted to the new owner.
+For example, after initializing P.buf=A:
+
+  private = { buf: bind(EmptySlice,P,A) | privateRemainder }
+
+PrivateMemory need not be a second global memory universe or separate class.
+Its known owner and lack of access to unrelated objects are the distinction.
+
+For each MemJoin alias a:
+  no explicit entry:     slice(join.pub(),a)
+  ordinary entry:        slice(join.pub(i),a)
+  publication/loan:      bind(slice(join.pub(i),a), P, A)
+    where P = tvar(join.self(i))
+          A = select(slice(join.priv(i),a),P)
+
+The private input can be an entire aggregate, so select its field for a.
+Several entries can share that aggregate and P. A slice-view MemJoin returns
+one Slice; a bulk MemJoin builds a Memory row with explicit alias overrides.
+
+A loan and publication have the same owner/value lookup relationship but
+different visibility/access semantics. Preserve join.borrow(i) as metadata:
+the loan permits read-only access to the partial object, not global escape.
+Publication of a completed object also does not imply that outside code can
+acquire it without a reference. Neither implies unique ownership.
+
+The existing '#1' is the IR bulk/default convention. In this grammar it is
+not a user field or an ordinary slice label. To override aliases already
+present in that default, split the incoming row at those aliases and share
+the residual rho, or represent an explicit overlay until that split is known.
+
+5. EXAMPLE FUNCTION SCHEMES
+
+Read-only access to P.buf, returning the buffer:
+
+  forall P,A,sigma,rho.
+    { [-, {buf:bind(sigma,P,A)|rho}, P]
+       ->
+      [-, {buf:bind(sigma,P,A)|rho}, A] }
+
+The first bind is a required memory fact. Instantiating the function against
+actual memory checks that fact through selection; it does not write memory.
+
+Replace P.buf with B, returning P:
+
+  forall P,B,S0,rho.
+    { [-, {buf:S0|rho}, P, B]
+       ->
+      [-, {buf:bind(S0,P,B)|rho}, P] }
+
+The old value is select(S0,P). Removing its field reference does not establish
+drop(old). A caller can still hold xs=old, as in b.addAry(b.buf).
+
+These are schemes around two-child TVLambda terms. Generalization/freshening
+must preserve all sharing among input, output, memory constraints, and uses.
+Site IDs and field aliases remain constants. Actual static object identities
+remain shared, rather than becoming a newly invented singleton per call.
+
+6. PHIS, USES, AND EFFECTS
+
+A control merge is a choice of states, not proof the two states are equal.
+Preserve a choice between input slices/memories when their difference matters.
+Pointer and memory choices from the same Region should retain the same arm
+identity; otherwise their correlations are lost. Loop equations can be cyclic
+term graphs, but building the graph is not by itself a solved lifetime proof.
+
+TVReplace(owner,old,new), uses, and eventual drop constraints belong to the
+effect/constraint part of the scheme. TVLambda still needs only two children.
+The constraints can remain attached to the scheme's IR-backed graph rather
+than adding an effects slot to the calling-convention tuples. If they are
+stored separately, freshen them with the SAME substitution as the signature.
+Do not discard internal uses because the returned expression is scalar or
+because an intermediate memory state is absent from the normalized output.
+
+7. WALK ORDER / PREORDER AND POSTORDER WORK
+
+The RPO direction is now corrected, CallEnd no longer merges raw callee
+Returns, and projections select by index. The remaining scheduling issue is
+template completion before freshening, rather than RPO direction alone.
+
+Preorder / first encounter:
+  - Create a node's correctly shaped TVar skeleton before visiting children.
+  - Give loops/Phis placeholders so backedges can refer to existing terms.
+  - Establish a function's symbolic formal tuple and result tuple.
+  - Do not unify formals with the linked actual callers.
+
+Local constraint construction:
+  - Connect copies, projections, reads, writes, memory joins, and choices.
+  - Pure equality constraints can be installed in any order.
+  - A call records an instantiation dependency, not raw equality with Return.
+
+Postorder over function-instantiation dependencies:
+  - Complete each callee's constraints and nested call instances first.
+  - Finish/generalize its template relative to the shared environment.
+  - freshUnify that completed scheme into each caller's actual/result tuple.
+  - Finish the caller only after its called templates are available.
+
+The existing call graph provides this dependency order for the nonrecursive
+case. No per-function node arrays are required: keep the one nid->TVar map
+and use a small unseen/active/done state on definitions plus the IR boundaries.
+Function boundaries still matter as generalization/instantiation boundaries.
+RPO over the entire linked IR is not a substitute for that ordering.
+
+An active recursive target remains an explicit unsupported boundary for now;
+SCC/monomorphic-recursion treatment can follow later. This proposal does not
+require reviving AA's worklist refinement machinery.
+
+Alternative: copy a complete, unsolved constraint template, including all its
+read/write/call relations, and solve each instance later. That can relax eager
+callee scheduling, but copying just the current TVar graph and later adding
+constraints only to the original is not equivalent.
+
+The practical next checkpoint is the outer tuples plus memory/owner bindings
+for two same-class objects and one pointer replacement. Keep selection/alias
+uncertainty explicit before attempting automatic drop or buddy allocation.

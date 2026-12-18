@@ -1,9 +1,6 @@
 // Cooperative timers. poll returns IDs; callbacks never run on another thread.
 // IDs are u32; 0 means failure or no timer due. Millisecond values use _ms.
 
-// The
-
-
 struct Timers {
     // Collection of timers (as struct-of-arrays)
     u32[] !_ids       = new u32[8]; // Which timer id for this slot
@@ -14,20 +11,23 @@ struct Timers {
 
     // Add a new timer
     { i64 i64 i64 -> u32 } _add = { i64 current_ms, i64 delay_ms, i64 period_ms ->
-        if( current_ms < 0 || delay_ms < 0 || current_ms > sys.integer.MAX_I64-delay_ms || _next == 0 ) return 0;
+        // Check for sane times
+        if( current_ms < 0 || delay_ms < 0 || current_ms > sys.integer.MAX_I64-delay_ms || _next == 0 )
+            return 0;
         // Ugly linear scan for an available slot
         int slot = 0;
-        while( slot < _ids# && _ids[slot] != 0 ) slot++;
-        // Double size for lots of timers
-        if( slot == _ids# ) {
+        while( true ) {
+            while( slot < _ids# && _ids[slot] != 0 ) slot++;
+            if( slot < _ids# ) break;
+            // Double size for lots of timers
             if( _ids# > sys.integer.MAX_I32/2 ) return 0;
             val ids = new u32[_ids#*2];
             val due_ms = new i64[_ids#*2], periods_ms = new i64[_ids#*2];
             for( int i = 0; i < _ids#; i++ ) { ids[i] = _ids[i]; due_ms[i] = _due_ms[i]; periods_ms[i] = _period_ms[i]; }
             _ids = ids; _due_ms = due_ms; _period_ms = periods_ms;
             // Retry against the newly published arrays after growing.
-            return _add(current_ms,delay_ms,period_ms);
         }
+
         // Next available timer id
         u32 id = _next;
         _next = id == sys.integer.MAX_U32 ? 0 : id+1;

@@ -15,9 +15,7 @@ public final class Allocation {
     public CallGraph callGraph() { return new CallGraph(_code); }
 
     // Experimental, on demand until the signature design has been reviewed.
-    public AllocationSignatures signatures() { return new AllocationSignatures(_code); }
-
-    public AllocationChoices choices() { return new AllocationChoices(_pointsTo,signatures()); }
+    public AllocSig2 signatures() { return new AllocSig2(_code); }
 
     @Override public String toString() { return _pointsTo.toString(); }
 }

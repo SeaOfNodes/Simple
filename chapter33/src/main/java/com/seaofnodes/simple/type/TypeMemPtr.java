@@ -34,6 +34,10 @@ public class TypeMemPtr extends TypeNil {
     public boolean _partial;
 
     public boolean _one;      // Singleton pointer value; the pointer itself is constant.
+    // TODO: Revisit _pub as a possible leftover: no direct consumers outside
+    // TypeMemPtr, makePrivate() has no callers, and NewNode defaults to public.
+    // It still affects the lattice, type identity and serialization; determine
+    // whether to remove it or connect it to construction/publication semantics.
     public boolean _pub;      // Escaped/public pointer.  False means constructor-private.
 
     private static final Ary<TypeMemPtr> FREE = new Ary<>(TypeMemPtr.class);

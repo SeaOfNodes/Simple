@@ -135,6 +135,7 @@ public class CodeGen {
         // Public singleton to avoid passing about this state to a huge count
         // of places.  Probably becomes a TLS at some point.
         CODE = this;
+        Node.reset();                           // Discard a walk interrupted by a failed compilation
         if( resetTypes ) Type.reset();           // Reset to recover from failed test
 
         _cwd = System.getProperty("user.dir")+"/";
@@ -253,10 +254,7 @@ public class CodeGen {
     // Verbose printing during compilation
     public static final int DUMP_CALL_GRAPH = 1<<29;
     public static final int DUMP_ALLOCATION_SIGNATURES = 1<<28;
-    public static final int DUMP_ALLOCATION_CHOICES = 1<<27;
     private void dump(int dump) {
-        if( _phase==Phase.Allocation && (dump & DUMP_ALLOCATION_CHOICES)!=0 )
-            System.err.print(_allocation.choices());
         if( _phase==Phase.Allocation && (dump & DUMP_ALLOCATION_SIGNATURES)!=0 )
             System.err.print(_allocation.signatures());
         if( _phase==Phase.Allocation && (dump & DUMP_CALL_GRAPH)!=0 )

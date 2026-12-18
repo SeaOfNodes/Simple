@@ -735,21 +735,31 @@ public abstract class Node extends BaseNode<Node> implements Cloneable {
 
     // Utility to walk the entire graph applying a function; return the first
     // not-null result.
+    private static final Ary<Node> WALK = new Ary<>(Node.class);
+    public static void reset() { WALK.clear(); }
     final public <E> E walk( Function<Node,E> pred ) {
         assert CODE._visit.isEmpty();
-        E rez = _walk(pred);
-        CODE._visit.clear();
-        return rez;
+        assert WALK.isEmpty();
+        try {
+            CODE._visit.set(_nid);
+            WALK.push(this);
+            Node n;
+            while( (n=WALK.pop()) != null ) {
+                E rez = pred.apply(n);
+                if( rez != null ) return rez;
+                for( Node def : n._inputs  ) if( def != null ) def._walk();
+                for( Node use : n._outputs ) if( use != null ) use._walk();
+            }
+            return null;
+        } finally {
+            CODE._visit.clear();
+            WALK.clear();
+        }
     }
-
-    private <E> E _walk( Function<Node,E> pred ) {
-        if( CODE._visit.get(_nid) ) return null; // Been there, done that
+    private void _walk( ) {
+        if( CODE._visit.get(_nid) ) return;
         CODE._visit.set(_nid);
-        E x = pred.apply(this);
-        if( x != null ) return x;
-        for( Node def : _inputs  )  if( def != null && (x = def._walk(pred)) != null ) return x;
-        for( Node use : _outputs )  if( use != null && (x = use._walk(pred)) != null ) return x;
-        return null;
+        WALK.push(this);
     }
 
     public void gather(HashMap<String,Integer> strs ) { }
