@@ -8,15 +8,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 
 /**
-
-  A TVMem is a TVAliases (a *slice* of memory), and an exclusion TVar "the rest
-  of memory" or `rho`.  TVMem is intended to be directly produced by a Parm,
-  MemJoinNode, CallEnd, or Return.
-
-  A TVAlias is a particular slice of memory, and has a TVar for the contents.
-  This is structurally similar to a TVPtr, but for memory, not the pointer.
-  This is the type of a Store.  A Load or Store can take in either a TVAlias or
-  a TVMem, and will induce the TVAlias it needs.
+  A TVMem is an alias, a TVar contents, a exclusion set, and a TVar/TVMem "the
+  rest of memory" or `rho`.  `rho` can be empty, e.g. a Store produces only a
+  single memory, there is no "rest of memory".
 
   TODO: This is too weak, and at a later time we'll sharpen this to aliases
   refined by disjoint allocation site sets.
@@ -28,25 +22,18 @@ import java.util.HashMap;
   It is an error, if the `rho` part unifies with a TVMem that includes any of
   the excluded aliases.  This can be caught early by having unification
   "push downhill" excluded aliases and having TVMem having an excluded list.
-  I dont have an "early detect" strategy here.
-
 
   Suppose I start with
-  alias0 = { 3#, old }
-  rho = ~[3]:vother
+  mem0 = { 3#->old, ~[3], vother }
 
   I strong-update store at alias#3 into this memory: Store( alias0, 3#, val )
-  Store memory is:  alias1 = { 3#, val }
+  Store memory is:  mem1 = { 3#->val, ~[3], vother }
 
-  Instead, I weak-update the same store:
-  Store memory is:  alias1 = { 3#, unify(old,val) }
+  If instead, I weak-update the same store:
+  Store memory is:  mem1 = { 3#->unify(val,old), ~[3], vother }
 
-  A possible strong-update test is storing into a private TypeMem, or a
-  constant TypeMemPtr (not a ConstantNode, which might mention non-constant
-  TMPs).
-
-  Now support this store feeds into a MemJoin; its TVMem is:
-  mem1 = { 3:alias1, rho }
+  Now support this store feeds into a MemJoin with default memory memD;
+  mem2 = { 3#->val, ~[3], unify(memD, vother) }
 
   Or maybe I have a more complex memory:
   { V4={4#-> X } | {V3{3#->old} | Vrho } }   BEFORE STORE

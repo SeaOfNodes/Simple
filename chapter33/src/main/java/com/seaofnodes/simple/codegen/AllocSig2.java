@@ -10,7 +10,10 @@ import java.util.function.Supplier;
 /**  Experimental unification-based allocation signatures.
  */
 public final class AllocSig2 {
+    // Just temp to bridge the tests
+    public ArrayList<AllocationSignatures.Signature> order() { return null; }
     public static String field(MemOpNode mem) { return "#"+mem._alias+":"+mem._name; }
+    public AllocSig2 conservative() { throw Utils.TODO(); }
 
     final CodeGen _code;
     final PointsTo _pts2;
@@ -275,6 +278,12 @@ public final class AllocSig2 {
     // Store: unify value with pointer target; unify incoming memory @ alias
     // with pointer.
     private boolean doStore(StoreNode store) {
+        assert store._alias>1;
+
+        // Incoming memory must have this alias;
+        TVAlias before = TVMem.select(tvar(store.mem(), () -> TVMem::new),store._alias);
+
+
         Type t = store.val()._type;
         // Get a TVar if type is a TypeMemPtr or TypeFunPtr
         TVar tv = t instanceof TypeNil ? tvar(store.val()) : null;
@@ -290,7 +299,7 @@ public final class AllocSig2 {
         // Semantics here: if ptr@alias is a strong update, the new memory is
         // the old memory replacing the ptr@alias.  Otherwise, we lose
         // precision, and unify ptr@alias with the old ptr@alias.
-        TVMem tmem2 = tvar(store, TVMem::new);
+        TVMem tmem2 = tvar(store, () -> new TVMem());
         if( strongUpdate(store) ) {
             // Unify
 
